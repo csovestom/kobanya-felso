@@ -4531,18 +4531,16 @@ function vesLoupeBuild() {
   el.addEventListener('pointermove', () => { vesLoupe.until = performance.now() + 3500; });
   document.addEventListener('pointermove', e => {
     const L = vesLoupe; if (!L.item || L.el.hidden || e.pointerType === 'touch') return;
-    const r = L.el.getBoundingClientRect(), pad = 18;
-    const inBox = e.clientX > r.left - pad && e.clientX < r.right + pad && e.clientY > r.top - pad && e.clientY < r.bottom + pad;
-    const nearSrc = L.src && Math.hypot(e.clientX - L.src[0], e.clientY - L.src[1]) < 40;
-    if (inBox || nearSrc) { clearTimeout(L.awayT); L.awayT = 0; return; }
-    if (!L.awayT) L.awayT = setTimeout(() => { L.awayT = 0; vesLoupeClose(); }, 280);
+    if (L.src && Math.hypot(e.clientX - L.src[0], e.clientY - L.src[1]) <= L.srcR) return;
+    vesLoupeClose(true);
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !el.hidden) vesLoupeClose(); });
   setupCanvasInput(vesLoupe.cv, vesLoupe.cam, false);
 }
-function vesLoupeClose() {
+function vesLoupeClose(now) {
   const el = vesLoupe.el; vesLoupe.item = null;
   if (!el || el.hidden) return;
+  if (now === true) { clearTimeout(vesLoupe.hideT); el.classList.add('vl-off'); el.hidden = true; return; }
   el.classList.add('vl-off'); clearTimeout(vesLoupe.hideT);
   vesLoupe.hideT = setTimeout(() => { if (!vesLoupe.item) el.hidden = true; }, 200);
 }
@@ -4569,6 +4567,9 @@ function vesLoupeOpen(el, ev) {
   vesLoupeDraw();
   const bx = ev ? ev.clientX : innerWidth / 2, by = ev ? ev.clientY : innerHeight / 2, h = L.el.offsetHeight;
   L.src = [bx, by];
+  { const r = document.getElementById('pultCanvas').getBoundingClientRect(), k = r.width / pcam.w;
+    if (el.kx != null) { L.src = [r.left + el.kx * k, r.top + el.ky * k]; L.srcR = Math.max(10, (el.kr || 20) * k) + 2; }
+    else L.srcR = 22; }
   const left = clamp(bx - W / 2, 8, innerWidth - W - 8), top = clamp(by - h - 24, 8, innerHeight - h - 8);
   L.el.style.left = left + 'px'; L.el.style.top = top + 'px';
   L.el.style.transformOrigin = `${bx - left}px ${by - top}px`;
