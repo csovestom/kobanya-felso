@@ -4554,6 +4554,9 @@ function vesLoupeBuild() {
   document.addEventListener('pointermove', e => {
     const L = vesLoupe; if (!L.item || L.el.hidden || e.pointerType === 'touch') return;
     if (L.src && Math.hypot(e.clientX - L.src[0], e.clientY - L.src[1]) <= L.srcR) return;
+    { const r = L.el.getBoundingClientRect(), x = e.clientX, y = e.clientY, pad = 6;
+      if (x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad) return;
+      if (L.src && x >= r.left && x <= r.right && (r.bottom <= L.src[1] ? y >= r.bottom - pad && y <= L.src[1] - L.srcR * 0.3 : y <= r.top + pad && y >= L.src[1] + L.srcR * 0.3)) return; }
     vesLoupeClose(true);
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !el.hidden) vesLoupeClose(); });
@@ -4592,7 +4595,7 @@ function vesLoupeOpen(el, ev) {
   { const r = document.getElementById('pultCanvas').getBoundingClientRect(), k = r.width / pcam.w;
     if (el.kx != null) { L.src = [r.left + el.kx * k, r.top + el.ky * k]; L.srcR = Math.max(10, (el.kr || 20) * k) + 2; }
     else L.srcR = 22; }
-  const left = clamp(bx - W / 2, 8, innerWidth - W - 8), top = clamp(by - h - 24, 8, innerHeight - h - 8);
+  const left = clamp(L.src[0] - W / 2, 8, innerWidth - W - 8), top = clamp(L.src[1] - L.srcR - h + 4, 8, innerHeight - h - 8);
   L.el.style.left = left + 'px'; L.el.style.top = top + 'px';
   L.el.style.transformOrigin = `${bx - left}px ${by - top}px`;
   if (!wasOpen) void L.el.offsetWidth;
@@ -4601,6 +4604,7 @@ function vesLoupeOpen(el, ev) {
 function vesLoupeDraw() {
   const L = vesLoupe;
   if (!L.item || L.el.hidden) return;
+  if (L.el.matches(':hover')) L.until = performance.now() + 3500;
   if (performance.now() > L.until) { vesLoupeClose(); return; }
   drawPult(L.ctx, L.cam);
   if (performance.now() - L.tipAt > 250) { L.tipAt = performance.now(); const t = pultTipHtml(L.item); const d = L.el.querySelector('.vl-tip'); if (d.innerHTML !== t) d.innerHTML = t; }
