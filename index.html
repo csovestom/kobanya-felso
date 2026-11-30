@@ -4412,7 +4412,7 @@ function pTextHalo(c, txt, x, y, size, col, align, halo) {
   c.fillStyle = col; c.fillText(txt, x, y);
 }
 function vesBoardCam(cm) {
-  const zx = cm.zx || cm.z, zy = cm.zy || cm.z, k = Math.min(zx, zy), bx = 1062, by = 365;
+  const zx = cm.zx || cm.z, zy = cm.zy || cm.z, k = Math.min(zx, zy) * 0.86, bx = 1062, by = 365;
   return Object.assign({}, cm, { z: k, zx: k, zy: k, x: bx - (bx - cm.x) * zx / k, y: by - (by - cm.y) * zy / k });
 }
 function drawBoardBg(c, cm, z, fs, outer) {
