@@ -3821,7 +3821,7 @@ const COMMON = {
 const ARM_TEXT = { HB: 'Hívójelzés + a csoport vörös gombja (BE vagy KI oldal)', SK: 'Szigetelés kikapcs. + fekete váltógomb', KO: 'Kényszeroldás + a csoport vörös gombja' };
 const lineAt = (L, f) => [P[L.end][0] + (P[L.entry][0] - P[L.end][0]) * f, P[L.end][1]];
 const TARGETS = {};
-const BX = px => 70 + (px - 40) * 1.0, BY = py => 272 + (py - 105) * 0.305;
+const BX = px => 70 + (px - 40) * 1.0, BY = py => 232 + (py - 105) * 0.365;
 const BP = q => [BX(q[0]), BY(q[1])];
 const VES_PLATE = {
   KT: ['KŐBÁNYA-TEHER', 'BE-ÉS KIJÁRAT'], KEb: ['BP. KELETI BAL', 'BE-KI'], KEj: ['BP. KELETI JOBB', 'BE-KI'], JV: ['BP. JÓZSEFVÁROS', 'BE-ÉS KIJÁRAT'],
@@ -4309,9 +4309,11 @@ function vesBoardCam(cm) {
   const zx = cm.zx || cm.z, zy = cm.zy || cm.z, k = Math.min(zx, zy), bx = 1062, by = 365;
   return Object.assign({}, cm, { z: k, zx: k, zy: k, x: bx - (bx - cm.x) * zx / k, y: by - (by - cm.y) * zy / k });
 }
-function drawBoardBg(c, cm, z, fs) {
-  const [x0, y0] = W2S(cm, 30, 212), [x1, y1] = W2S(cm, 2094, 518);
-  vesPanel(c, x0 - 10 * z, y0 - 8 * z, x1 - x0 + 20 * z, y1 - y0 + 16 * z, z, 11, { col: VES_COL.rim });
+function drawBoardBg(c, cm, z, fs, outer) {
+  const [x0, y0] = W2S(cm, 30, 210), [x1, y1] = W2S(cm, 2094, 520);
+  { let fx0 = x0 - 10 * z, fy0 = y0 - 8 * z, fx1 = x1 + 10 * z, fy1 = y1 + 8 * z;
+    if (outer) { const [ox0, oy0] = W2S(outer, 16, 202), [ox1, oy1] = W2S(outer, 2108, 524); fx0 = Math.min(fx0, ox0); fy0 = Math.min(fy0, oy0, 2); fx1 = Math.max(fx1, ox1); fy1 = Math.max(fy1, oy1); }
+    vesPanel(c, fx0, fy0, fx1 - fx0, fy1 - fy0, z, 11, { col: VES_COL.rim }); }
   const bg = c.createLinearGradient(0, y0, 0, y1);
   bg.addColorStop(0, '#d3c49d'); bg.addColorStop(1, '#bba97e');
   c.fillStyle = bg; c.fillRect(x0, y0, x1 - x0, y1 - y0);
@@ -4332,10 +4334,10 @@ function drawBoardBg(c, cm, z, fs) {
   if (pultDark()) { c.fillStyle = 'rgba(20,24,44,.38)'; c.fillRect(x0, y0, x1 - x0, y1 - y0); }
   c.fillStyle = '#0000002e'; c.fillRect(x0, y0, x1 - x0, 3 * z); c.fillRect(x0, y0, 3 * z, y1 - y0);
   c.strokeStyle = '#8c7f5e'; c.lineWidth = 1; c.strokeRect(x0 + 3 * z, y0 + 3 * z, x1 - x0 - 6 * z, y1 - y0 - 6 * z);
-  pTextHalo(c, 'KŐBÁNYA FELSŐ', ...W2S(cm, 1062, 232), fs(13), '#16130e', 'center', 'rgba(205,190,150,.85)');
+  pTextHalo(c, 'KŐBÁNYA FELSŐ', ...W2S(cm, 1760, 238), fs(13), '#16130e', 'center', 'rgba(205,190,150,.85)');
 }
 function drawBoard(c, cm, hits, z, fs) {
-  const [x0, y0] = W2S(cm, 30, 212), [x1, y1] = W2S(cm, 2094, 518);
+  const [x0, y0] = W2S(cm, 30, 210), [x1, y1] = W2S(cm, 2094, 520);
   const B = q => W2S(cm, ...BP(q));
   const LB = vesLayoutLabels(c, cm, z, fs, B, [x0, y0, x1, y1]), HALO = 'rgba(205,190,150,.85)';
   const occLit = occupiedSectionEdges(), green = new Set();
@@ -4452,7 +4454,7 @@ function vesStatic(c, cm, z, fs) {
     s.fillStyle = VES_COL.rim; s.fillRect(0, 0, cm.w, cm.h);
     s.save(); s.globalAlpha = 0.6; s.fillStyle = vesPat(s); s.fillRect(0, 0, cm.w, cm.h); s.restore();
     pultGlow = 1;
-    { const bc = vesBoardCam(cm); drawBoardBg(s, bc, bc.z, v => Math.max(7, Math.round(v * bc.z))); }
+    { const bc = vesBoardCam(cm); drawBoardBg(s, bc, bc.z, v => Math.max(7, Math.round(v * bc.z)), cm); }
     if (dark) { s.save(); s.globalCompositeOperation = 'multiply'; s.fillStyle = '#5c6f96'; s.fillRect(0, W2S(cm, 0, 523)[1], cm.w, cm.h); s.restore(); }
     const [, dy] = W2S(cm, 0, 526);
     s.fillStyle = '#0b120d'; s.fillRect(0, dy - 3 * z, cm.w, 3 * z);
@@ -4520,7 +4522,7 @@ function drawPult(c, cm) {
   drawVesKbd(c, hits);
 }
 function pultToWorld(px, py) {
-  return [X(clamp(px - 70 + 40, 40, 1995)), RY(clamp((py - 272) / 0.305 + 105, 105, 850))];
+  return [X(clamp(px - 70 + 40, 40, 1995)), RY(clamp((py - 232) / 0.365 + 105, 105, 850))];
 }
 let camGlide = null;
 function glideMapTo(wx, wy) {
@@ -4532,7 +4534,7 @@ function pultClick(el, at) {
   if (!el) {
     const hadArm = armed; armed = null;
     if (at) at = S2W(vesBoardCam(pcam), ...W2S(pcam, at[0], at[1]));
-    if (!hadArm && at && at[1] < 518 && at[1] > 210) { if (!pultGlideFrom || performance.now() - pultGlideFrom.t > 800) pultGlideFrom = { x: cam.x, y: cam.y, z: cam.z, t: performance.now() }; glideMapTo(...pultToWorld(at[0], at[1])); }
+    if (!hadArm && at && at[1] < 520 && at[1] > 208) { if (!pultGlideFrom || performance.now() - pultGlideFrom.t > 800) pultGlideFrom = { x: cam.x, y: cam.y, z: cam.z, t: performance.now() }; glideMapTo(...pultToWorld(at[0], at[1])); }
     return;
   }
   if (el.type === 'vSig') { openSigView(el.id); return; }
