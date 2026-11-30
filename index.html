@@ -1139,7 +1139,6 @@ const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const TS = 16, MAPW = 7300, MAPH = 600;
 const X = xo => xo <= 900 ? 1000 + xo * 2 : xo <= 1200 ? 2800 + (xo - 900) * 6 : 4600 + (xo - 1200) * 2;
 const RY = yo => (yo - 400) / 46.5 * TS;
-function ym() { return 0; }
 const NDEF = {
   KTE: [520, 105], D: [615, 105], S46: [720, 105], S48: [750, 105], nE: [800, 105], nM: [1500, 105],
   KEbE: [40, 570], A: [175, 570], A1: [255, 570],
@@ -1397,7 +1396,6 @@ function edgeRouteLocked(edge) {
   return !!routeId && ROUTE[routeId] && ROUTE[routeId].edges.has(edge.id);
 }
 const START_SIGS = new Set(ROUTES.map(r => r.start));
-function ksBlocks() { return false; }
 function nextEdge(E, dir) {
   const node = dir > 0 ? E.b : E.a;
   const c = OUT[node + '|' + dir] || [];
@@ -1555,18 +1553,6 @@ function torles(id) {
   if (r.second) { msg(`Törlés hatástalan: a(z) ${id} jelzőt már szabadra állítottad. Jelzőállítás után a menet csak kényszeroldással törölhető${r.sigReq ? ' (előtte Jelző Megállj!)' : ''}.`, 'err'); return; }
   cancelRoute(r);
 }
-function kenyszerOldas(id) {
-  showHands('pCommon:KO', 'pSig:' + id);
-  const r = activeFrom[id];
-  if (!r) { msg(`Kényszeroldás: a(z) ${id} jelzőről nincs lezárt vágányút.`, 'info'); return; }
-  if (r.forceAt) return;
-  const near = !r.train && r.second && trains.find(t => t.state === 'run' && t.nextSig === id && t.nextSigDist < KO_NEAR);
-  r.sigReq = false; r.forceAt = now + (near ? KO_DELAY : 0.01); COUNT.KO++;
-  if (near) msg(`Vágányút-visszavonás: ${r.def.name} – a jelző Megállj!, a(z) ${near.no} sz. vonat már közeledik, ezért az oldás 3 perc késleltetéssel történik (KO lámpa világít, számláló: ${COUNT.KO}).`, 'warn');
-  else msg(`${r.train ? 'Kényszeroldás' : 'Vágányút-visszavonás'}: ${r.def.name}${r.def.secs.some(x => SEC[x].occ) ? ' – az oldás a szakaszok felszabadulásakor történik meg' : ''} (számláló: ${COUNT.KO}).`, 'warn');
-  if (!near && !r.def.secs.some(x => SEC[x].occ)) cancelRoute(r, true);
-  computeAspects();
-}
 const KO_DELAY = 180, KO_NEAR = 1200;
 function hivo(id, which) {
   if (!SIGS[id] || (!START_SIGS.has(id) && SIGS[id].kind !== 'exit')) return;
@@ -1623,10 +1609,8 @@ function operateLocalSwitch(id, act) {
   computeAspects();
   return true;
 }
-function toggleKS() {}
 function srRouteHeld() { return false; }
 function setSRManual() {}
-function toggleSR() {}
 const KINDS = {
   S:  { vmax: 80, acc: 0.7, dec: 0.8, emerg: 1.4, spawnV: 70, stops: true, dwell_min: 40, color: '#35507d', stripe: '#d9c88a' },
   EC: { vmax: 100, acc: 0.45, dec: 0.6, emerg: 1.3, spawnV: 90, stops: false, dwell_min: 0, color: '#96392a', stripe: '#e3d6ae' },
@@ -1729,7 +1713,6 @@ const FREIGHT_CONSISTS = FREIGHT_PATTERNS.map((types, index) => {
   const breakdown = [...counts].map(([kind, n]) => `${n} ${FREIGHT_CARS[kind].label}`).join(' · ');
   return { units, breakdown, label: `${count} teherkocsi` };
 });
-const FORMATION_BY_TRAIN = {};
 const TT_STR = ["S80", "Megálló, továbbhaladó", "Budapest-Keleti", "Rákos · Hatvan (80a)", "S60", "Rákos · Sülysáp (120a)", "Rákos · Gödöllő (80a)", "Sz", "Rákos · Szolnok (120a)", "Rákos · Sülysáp / Szolnok (120a)", "IR87", "Áthaladó", "Rákos · Eger (80a)", "IC TRAIANUS", "Rákos · Arad (120a)", "Z60", "IC TOKAJ", "Rákos · Miskolc / Nyíregyháza (80a)", "IR85", "Rákos · Gyöngyös (80a)", "IC BÉKÉS", "Rákos · Lőkösháza (120a)", "IC HERNÁD", "Rákos · Košice (80a)", "IC HARGITA", "Rákos · Brașov (120a)", "IC", "Rákos · Lőkösháza / Arad (120a)", "IC ZARÁND", "Rákos · Miskolc / Košice / Tokaj (80a)", "IC HERNÁD-ZEMPLÉN", "IC CLAUDIOPOLIS-FOGARAS", "Rákos · Cluj-Napoca (120a)", "IC MAROS", "IC BÉGA", "IC MUNTENIA", "Rákos · București Nord (120a)", "IC KÖRÖS", "IC CORONA", "IC ISTER", "EC HORTOBÁGY", "Rákos · Nyíregyháza (120a)", "Rákos · Békéscsaba (120a)", "IC BORSOD", "Rákos · Miskolc-Tiszai (80a)"];
 const TT_BUILTIN = [["3102",0,1,"00:05","00:06",2,3],["3402",4,1,"00:55","00:56",2,5],["3104",0,1,"01:00","01:01",2,3],["3404",4,1,"01:55","01:56",2,5],["3106",0,1,"02:00","02:01",2,6],["5040",7,1,"04:05","04:06",2,3],["3406",4,1,"04:15","04:16",2,8],["3108",0,1,"04:40","04:41",2,6],["3408",4,1,"04:55","04:56",2,5],["3403",4,1,"05:03","05:04",9,2],["2702",10,11,"05:04","05:04",2,12],["3110",0,1,"05:10","05:11",2,6],["73",13,11,"05:14","05:14",2,14],["3103",0,1,"05:18","05:19",6,2],["3302",15,1,"05:20","05:21",2,8],["582",16,11,"05:29","05:29",2,17],["2503",18,11,"05:31","05:31",19,2],["3405",4,1,"05:33","05:34",9,2],["2502",18,11,"05:34","05:34",2,19],["3112",0,1,"05:40","05:41",2,6],["3105",0,1,"05:48","05:49",6,2],["3410",4,1,"05:55","05:56",2,5],["2703",10,11,"06:01","06:01",12,2],["3303",15,1,"06:03","06:04",8,2],["3407",4,1,"06:03","06:04",9,2],["2704",10,11,"06:04","06:04",2,12],["3114",0,1,"06:10","06:11",2,6],["7400",20,11,"06:14","06:14",2,21],["3107",0,1,"06:18","06:19",6,2],["3304",15,1,"06:20","06:21",2,8],["182",22,11,"06:29","06:29",2,23],["2505",18,11,"06:31","06:31",19,2],["3409",4,1,"06:33","06:34",9,2],["2504",18,11,"06:34","06:34",2,19],["3116",0,1,"06:40","06:41",2,6],["367",24,11,"06:44","06:44",2,25],["3109",0,1,"06:48","06:49",6,2],["3306",15,1,"06:50","06:51",2,8],["703",26,11,"06:51","06:51",27,2],["3412",4,1,"06:55","06:56",2,5],["2705",10,11,"07:01","07:01",12,2],["3305",15,1,"07:03","07:04",8,2],["3411",4,1,"07:03","07:04",9,2],["2706",10,11,"07:04","07:04",2,12],["3118",0,1,"07:10","07:11",2,6],["371",28,11,"07:14","07:14",2,14],["3111",0,1,"07:18","07:19",6,2],["3308",15,1,"07:20","07:21",2,8],["3414",4,1,"07:25","07:26",2,5],["560",16,11,"07:29","07:29",2,17],["2507",18,11,"07:31","07:31",19,2],["3413",4,1,"07:33","07:34",9,2],["2506",18,11,"07:34","07:34",2,19],["3120",0,1,"07:40","07:41",2,6],["705",26,11,"07:43","07:43",29,2],["3113",0,1,"07:48","07:49",6,2],["707",26,11,"07:51","07:51",27,2],["3416",4,1,"07:55","07:56",2,5],["2707",10,11,"08:01","08:01",12,2],["3307",15,1,"08:03","08:04",8,2],["3415",4,1,"08:03","08:04",9,2],["2708",10,11,"08:04","08:04",2,12],["3122",0,1,"08:10","08:11",2,6],["7402",20,11,"08:14","08:14",2,21],["3115",0,1,"08:18","08:19",6,2],["3310",15,1,"08:20","08:21",2,8],["3418",4,1,"08:25","08:26",2,5],["184",30,11,"08:29","08:29",2,23],["2509",18,11,"08:31","08:31",19,2],["3417",4,1,"08:33","08:34",9,2],["2508",18,11,"08:34","08:34",2,19],["3124",0,1,"08:40","08:41",2,6],["709",26,11,"08:43","08:43",29,2],["3117",0,1,"08:48","08:49",6,2],["711",26,11,"08:51","08:51",27,2],["3420",4,1,"08:55","08:56",2,5],["2709",10,11,"09:01","09:01",12,2],["3309",15,1,"09:03","09:04",8,2],["3419",4,1,"09:03","09:04",9,2],["2710",10,11,"09:04","09:04",2,12],["3126",0,1,"09:10","09:11",2,6],["75",31,11,"09:14","09:14",2,32],["3119",0,1,"09:18","09:19",6,2],["3312",15,1,"09:20","09:21",2,8],["3422",4,1,"09:25","09:26",2,5],["562",16,11,"09:29","09:29",2,17],["2511",18,11,"09:31","09:31",19,2],["3421",4,1,"09:33","09:34",9,2],["2510",18,11,"09:34","09:34",2,19],["3128",0,1,"09:40","09:41",2,6],["713",26,11,"09:43","09:43",29,2],["3121",0,1,"09:48","09:49",6,2],["715",26,11,"09:51","09:51",27,2],["3424",4,1,"09:55","09:56",2,5],["2711",10,11,"10:01","10:01",12,2],["3311",15,1,"10:03","10:04",8,2],["3423",4,1,"10:03","10:04",9,2],["2712",10,11,"10:04","10:04",2,12],["3130",0,1,"10:10","10:11",2,6],["742",20,11,"10:14","10:14",2,21],["3123",0,1,"10:18","10:19",6,2],["3314",15,1,"10:20","10:21",2,8],["3426",4,1,"10:25","10:26",2,5],["186",22,11,"10:29","10:29",2,23],["2513",18,11,"10:31","10:31",19,2],["3425",4,1,"10:33","10:34",9,2],["2512",18,11,"10:34","10:34",2,19],["3132",0,1,"10:40","10:41",2,6],["717",26,11,"10:43","10:43",29,2],["3125",0,1,"10:48","10:49",6,2],["719",26,11,"10:51","10:51",27,2],["3428",4,1,"10:55","10:56",2,5],["2713",10,11,"11:01","11:01",12,2],["3313",15,1,"11:03","11:04",8,2],["3427",4,1,"11:03","11:04",9,2],["2714",10,11,"11:04","11:04",2,12],["3134",0,1,"11:10","11:11",2,6],["375",33,11,"11:14","11:14",2,14],["3127",0,1,"11:18","11:19",6,2],["3316",15,1,"11:20","11:21",2,8],["3430",4,1,"11:25","11:26",2,5],["564",16,11,"11:29","11:29",2,17],["2515",18,11,"11:31","11:31",19,2],["3429",4,1,"11:33","11:34",9,2],["2514",18,11,"11:34","11:34",2,19],["3136",0,1,"11:40","11:41",2,6],["721",26,11,"11:43","11:43",29,2],["3129",0,1,"11:48","11:49",6,2],["723",26,11,"11:51","11:51",27,2],["3432",4,1,"11:55","11:56",2,5],["2715",10,11,"12:01","12:01",12,2],["3315",15,1,"12:03","12:04",8,2],["3431",4,1,"12:03","12:04",9,2],["2716",10,11,"12:04","12:04",2,12],["3138",0,1,"12:10","12:11",2,6],["7404",20,11,"12:14","12:14",2,21],["3131",0,1,"12:18","12:19",6,2],["3318",15,1,"12:20","12:21",2,8],["3434",4,1,"12:25","12:26",2,5],["188",30,11,"12:29","12:29",2,23],["2517",18,11,"12:31","12:31",19,2],["3433",4,1,"12:33","12:34",9,2],["2516",18,11,"12:34","12:34",2,19],["3140",0,1,"12:40","12:41",2,6],["725",26,11,"12:43","12:43",29,2],["3133",0,1,"12:48","12:49",6,2],["727",26,11,"12:51","12:51",27,2],["3436",4,1,"12:55","12:56",2,5],["2717",10,11,"13:01","13:01",12,2],["3317",15,1,"13:03","13:04",8,2],["3435",4,1,"13:03","13:04",9,2],["2718",10,11,"13:04","13:04",2,12],["3142",0,1,"13:10","13:11",2,6],["377",34,11,"13:14","13:14",2,14],["3135",0,1,"13:18","13:19",6,2],["3320",15,1,"13:20","13:21",2,8],["3438",4,1,"13:25","13:26",2,5],["566",16,11,"13:29","13:29",2,17],["2519",18,11,"13:31","13:31",19,2],["3437",4,1,"13:33","13:34",9,2],["2518",18,11,"13:34","13:34",2,19],["3144",0,1,"13:40","13:41",2,6],["729",26,11,"13:43","13:43",29,2],["3137",0,1,"13:48","13:49",6,2],["731",26,11,"13:51","13:51",27,2],["3440",4,1,"13:55","13:56",2,5],["2719",10,11,"14:01","14:01",12,2],["3319",15,1,"14:03","14:04",8,2],["3439",4,1,"14:03","14:04",9,2],["2720",10,11,"14:04","14:04",2,12],["3146",0,1,"14:10","14:11",2,6],["746",20,11,"14:14","14:14",2,21],["3139",0,1,"14:18","14:19",6,2],["3322",15,1,"14:20","14:21",2,8],["3442",4,1,"14:25","14:26",2,5],["190",22,11,"14:29","14:29",2,23],["2521",18,11,"14:31","14:31",19,2],["3441",4,1,"14:33","14:34",9,2],["2520",18,11,"14:34","14:34",2,19],["3148",0,1,"14:40","14:41",2,6],["733",26,11,"14:43","14:43",29,2],["3141",0,1,"14:48","14:49",6,2],["735",26,11,"14:51","14:51",27,2],["3444",4,1,"14:55","14:56",2,5],["2721",10,11,"15:01","15:01",12,2],["3321",15,1,"15:03","15:04",8,2],["3443",4,1,"15:03","15:04",9,2],["2722",10,11,"15:04","15:04",2,12],["3150",0,1,"15:10","15:11",2,6],["79",35,11,"15:14","15:14",2,36],["3143",0,1,"15:18","15:19",6,2],["3324",15,1,"15:20","15:21",2,8],["3446",4,1,"15:25","15:26",2,5],["568",16,11,"15:29","15:29",2,17],["2523",18,11,"15:31","15:31",19,2],["3445",4,1,"15:33","15:34",9,2],["2522",18,11,"15:34","15:34",2,19],["3152",0,1,"15:40","15:41",2,6],["737",26,11,"15:43","15:43",29,2],["3145",0,1,"15:48","15:49",6,2],["739",26,11,"15:51","15:51",27,2],["3448",4,1,"15:55","15:56",2,5],["2723",10,11,"16:01","16:01",12,2],["3323",15,1,"16:03","16:04",8,2],["3447",4,1,"16:03","16:04",9,2],["2724",10,11,"16:04","16:04",2,12],["3154",0,1,"16:10","16:11",2,6],["7406",20,11,"16:14","16:14",2,21],["3147",0,1,"16:18","16:19",6,2],["3326",15,1,"16:20","16:21",2,8],["3450",4,1,"16:25","16:26",2,5],["192",22,11,"16:29","16:29",2,23],["2525",18,11,"16:31","16:31",19,2],["3449",4,1,"16:33","16:34",9,2],["2524",18,11,"16:34","16:34",2,19],["3156",0,1,"16:40","16:41",2,6],["741",26,11,"16:43","16:43",29,2],["3149",0,1,"16:48","16:49",6,2],["743",26,11,"16:51","16:51",27,2],["3452",4,1,"16:55","16:56",2,5],["2725",10,11,"17:01","17:01",12,2],["3325",15,1,"17:03","17:04",8,2],["3451",4,1,"17:03","17:04",9,2],["2726",10,11,"17:04","17:04",2,12],["3158",0,1,"17:10","17:11",2,6],["379",37,11,"17:14","17:14",2,14],["3151",0,1,"17:18","17:19",6,2],["3328",15,1,"17:20","17:21",2,8],["3454",4,1,"17:25","17:26",2,5],["586",16,11,"17:29","17:29",2,17],["2527",18,11,"17:31","17:31",19,2],["3453",4,1,"17:33","17:34",9,2],["2526",18,11,"17:34","17:34",2,19],["3160",0,1,"17:40","17:41",2,6],["745",26,11,"17:43","17:43",29,2],["407",38,11,"17:44","17:44",2,25],["3153",0,1,"17:48","17:49",6,2],["747",26,11,"17:51","17:51",27,2],["3456",4,1,"17:55","17:56",2,5],["2727",10,11,"18:01","18:01",12,2],["3327",15,1,"18:03","18:04",8,2],["3455",4,1,"18:03","18:04",9,2],["2728",10,11,"18:04","18:04",2,12],["3162",0,1,"18:10","18:11",2,6],["748",20,11,"18:14","18:14",2,21],["3155",0,1,"18:18","18:19",6,2],["3330",15,1,"18:20","18:21",2,8],["3458",4,1,"18:25","18:26",2,5],["194",30,11,"18:29","18:29",2,23],["2529",18,11,"18:31","18:31",19,2],["3457",4,1,"18:33","18:34",9,2],["2528",18,11,"18:34","18:34",2,19],["3164",0,1,"18:40","18:41",2,6],["749",26,11,"18:43","18:43",29,2],["3157",0,1,"18:48","18:49",6,2],["751",26,11,"18:51","18:51",27,2],["3460",4,1,"18:55","18:56",2,5],["2729",10,11,"19:01","19:01",12,2],["3329",15,1,"19:03","19:04",8,2],["3459",4,1,"19:03","19:04",9,2],["2730",10,11,"19:04","19:04",2,12],["3166",0,1,"19:10","19:11",2,6],["473",39,11,"19:14","19:14",2,36],["3159",0,1,"19:18","19:19",6,2],["3332",15,1,"19:20","19:21",2,8],["3462",4,1,"19:25","19:26",2,5],["508",16,11,"19:29","19:29",2,17],["2531",18,11,"19:31","19:31",19,2],["3461",4,1,"19:33","19:34",9,2],["2530",18,11,"19:34","19:34",2,19],["3168",0,1,"19:40","19:41",2,6],["753",26,11,"19:43","19:43",29,2],["3161",0,1,"19:48","19:49",6,2],["755",26,11,"19:51","19:51",27,2],["3464",4,1,"19:55","19:56",2,5],["149",40,11,"19:59","19:59",2,41],["2731",10,11,"20:01","20:01",12,2],["3331",15,1,"20:03","20:04",8,2],["3463",4,1,"20:03","20:04",9,2],["2732",10,11,"20:04","20:04",2,12],["3170",0,1,"20:10","20:11",2,6],["7408",26,11,"20:14","20:14",2,42],["3163",0,1,"20:18","20:19",6,2],["3334",15,1,"20:20","20:21",2,8],["3466",4,1,"20:25","20:26",2,5],["518",43,11,"20:29","20:29",2,44],["2533",18,11,"20:31","20:31",19,2],["3465",4,1,"20:33","20:34",9,2],["2532",18,11,"20:34","20:34",2,19],["3172",0,1,"20:40","20:41",2,6],["757",26,11,"20:43","20:43",29,2],["3165",0,1,"20:48","20:49",6,2],["759",26,11,"20:51","20:51",27,2],["3468",4,1,"20:55","20:56",2,8],["2733",10,11,"21:01","21:01",12,2],["3333",15,1,"21:03","21:04",8,2],["3467",4,1,"21:03","21:04",9,2],["2734",10,11,"21:04","21:04",2,12],["3174",0,1,"21:10","21:11",2,6],["3167",0,1,"21:18","21:19",6,2],["2535",18,11,"21:31","21:31",19,2],["3469",4,1,"21:33","21:34",9,2],["2534",18,11,"21:34","21:34",2,19],["3176",0,1,"21:40","21:41",2,6],["761",26,11,"21:43","21:43",29,2],["3169",0,1,"21:48","21:49",6,2],["763",26,11,"21:51","21:51",27,2],["3470",4,1,"21:55","21:56",2,8],["2735",10,11,"22:01","22:01",12,2],["3335",15,1,"22:03","22:04",8,2],["3471",4,1,"22:03","22:04",9,2],["5008",7,1,"22:05","22:06",2,3],["3178",0,1,"22:10","22:11",2,6],["3171",0,1,"22:18","22:19",6,2],["2537",18,11,"22:31","22:31",19,2],["3473",4,1,"22:33","22:34",9,2],["2536",18,11,"22:34","22:34",2,19],["765",26,11,"22:43","22:43",29,2],["3472",4,1,"22:55","22:56",2,8],["3180",0,1,"23:00","23:01",2,3],["3475",4,1,"23:03","23:04",9,2],["3474",4,1,"23:55","23:56",2,8]];
 const TT_KEY = 'kobanya-felso-menetrend';
@@ -1789,10 +1772,8 @@ const TT_ROWS = (() => {
   return out;
 })();
 const TT_SKIPPED = TT_SOURCE.rows.length - TT_ROWS.length;
-const PERIOD = { label: TT_SOURCE.name };
 const PERIOD_TAG = TT_SOURCE.imported ? 'importált menetrend' : '2025/2026';
 const PERIOD_SEED = TT_SOURCE.name;
-const MONTH_NAMES = ['január', 'február', 'március', 'április', 'május', 'június', 'július', 'augusztus', 'szeptember', 'október', 'november', 'december'];
 const PLAY_DATE = TT_SOURCE.imported ? null : '2026-11-26';
 const LEAD = { KEb: 160, KEj: 160, JV: 170, FVb: 200, FVj: 200, KT: 220, RFb: 150, RFj: 150, RLb: 150, RLj: 150, KK: 190 };
 function trackOptions(from, to, pref) {
@@ -2507,7 +2488,6 @@ function step(dt) {
 const canvas = $('#map'), ctx = canvas.getContext('2d');
 const pc = $('#pultCanvas'), pctx = pc.getContext('2d');
 const cam = { x: 3760, y: 20, z: 1, w: 800, h: 600 };
-const BG = { complete: false, naturalWidth: 0 };
 const pcam = { x: 1062, y: 600, z: 0.5, w: 1000, h: 400 };
 let selStart = null, hover = null, follow = null, blink = 0;
 const W2S = (c, x, y) => [(x - c.x) * (c.zx || c.z) + c.w / 2, (y - c.y) * (c.zy || c.z) + c.h / 2];
@@ -2526,14 +2506,6 @@ function makeTex(size, base, specks, scratches) {
 const TEX = {
   panel: makeTex(256, '#5f7a4b', [['#577244', 500, 3], ['#688454', 400, 3], ['#4c653c', 120, 5], ['#7b8f62', 40, 8]], 70),
 };
-const PAT = {};
-function pat(c, name, cm) {
-  const key = name + (c === ctx ? 'm' : 'p');
-  const p = PAT[key] || (PAT[key] = c.createPattern(TEX[name], 'repeat'));
-  const [ox, oy] = W2S(cm, 0, 0);
-  if (p.setTransform) p.setTransform(new DOMMatrix().translate(ox, oy).scale(Math.max(0.6, cm.z)));
-  return p;
-}
 function pointAt(E, m) {
   const d = clamp(m / E.len, 0, 1) * E.plen;
   for (let i = 1; i < E.pts.length; i++) {
@@ -2811,66 +2783,6 @@ function drawExitSignal(c, cm, id, nx, ny, kind, aspect, head, scale) {
 }
 const hitCache = new Map();
 const crossingBoom = { state: 'open', since: 0, from: 0 };
-function crossingBoomTravel(state, elapsed, from) {
-  if (state === 'open' || state === 'closed') return Number(state === 'closed');
-  const closing = state === 'closing';
-  const p = clamp((elapsed - (closing ? 4 : 0)) / 6, 0, 1);
-  const eased = p * p * (3 - 2 * p);
-  return from + (Number(closing) - from) * eased;
-}
-function crossingBoomPosition() {
-  if (crossingBoom.state !== SR.state) {
-    const duration = SR.state === 'closing' ? 10 : SR.state === 'opening' ? 6 : 0;
-    const since = duration ? SR.t - duration : now;
-    crossingBoom.from = crossingBoomTravel(crossingBoom.state, since - crossingBoom.since, crossingBoom.from);
-    crossingBoom.since = since;
-    crossingBoom.state = SR.state;
-  }
-  return crossingBoomTravel(crossingBoom.state, now - crossingBoom.since, crossingBoom.from);
-}
-function drawCrossingCabinet(c, x, y, scale) {
-  c.save();
-  c.translate(x, y);
-  c.scale(scale, scale);
-  roundRect(c, -5.8, -0.2, 13.5, 5.8, 2);
-  c.fillStyle = '#1a282665';
-  c.fill();
-  roundRect(c, -5.5, -6.1, 11, 10, 1.4);
-  c.fillStyle = '#687775';
-  c.fill();
-  c.strokeStyle = '#283434';
-  c.lineWidth = 0.7;
-  c.stroke();
-  c.fillStyle = '#b2bcb5';
-  c.fillRect(-4.5, -5.1, 9, 2);
-  c.fillStyle = '#a2a9a1';
-  c.fillRect(-3.6, -2.2, 6.8, 4.8);
-  c.fillStyle = '#5c6664';
-  c.fillRect(1.2, -0.5, 1.1, 1.8);
-  c.restore();
-}
-function drawCrossingBoom(c, x, y, angle, length, scale, lit) {
-  const half = 1.7 * scale, stripes = 8;
-  c.save();
-  c.translate(x, y);
-  c.rotate(angle);
-  roundRect(c, -1, -half - 0.65, length + 2, 2 * half + 1.3, 1.1);
-  c.fillStyle = '#252f30';
-  c.fill();
-  roundRect(c, 0, -half, length, 2 * half, 0.8);
-  c.clip();
-  for (let n = 0; n < stripes; n++) {
-    c.fillStyle = n % 2 ? '#e24a4c' : '#f3efe4';
-    c.fillRect(length * n / stripes, -half, length / stripes + 0.25, half * 2);
-  }
-  c.fillStyle = '#fff8e748';
-  c.fillRect(0, -half, length, Math.max(0.5, half * 0.45));
-  c.beginPath();
-  c.arc(length - 2.6 * scale, 0.12 * scale, 0.95 * scale, 0, Math.PI * 2);
-  c.fillStyle = lit ? '#ffd8be' : '#801f28';
-  c.fill();
-  c.restore();
-}
 function drawCrossingLens(c, x, y, color, radius) {
   c.beginPath();
   c.arc(x, y, radius + 0.55, 0, Math.PI * 2);
@@ -2941,58 +2853,8 @@ function drawCrossingSignal(c, x, y, scale, closed, redLeft, whiteLit) {
   drawCrossingLens(c, 0, -10.5, !closed && whiteLit ? '#f7fbff' : null, 2.25);
   c.restore();
 }
-function drawCrossing(c, cm, x, name, closed, barrier, k, hits, id) {
-  const progress = barrier ? crossingBoomPosition() : 0;
-  const [rx, ry] = W2S(cm, x, ym(x));
-  if (rx < -150 || rx > cm.w + 150 || ry < -130 || ry > cm.h + 130) return;
-  const scale = clamp(k * 1.12, 0.59, 1.39);
-  const road = modelCrossings.find(item => item[0] === x);
-  const redLeft = blink % 0.8 < 0.4, whiteLit = blink % 1.2 < 0.6;
-  for (const side of [-1, 1]) {
-    const slope = road ? road[side < 0 ? 1 : 2] : 0;
-    const approach = side * Math.max(barrier ? 21 : 17, (barrier ? 30 : 23) * cm.z);
-    const centerX = rx + approach * slope, centerY = ry + approach;
-    const length = Math.hypot(1, slope);
-    const normalX = side / length, normalY = -side * slope / length;
-    const shoulder = Math.max((barrier ? 9.1 : 8.2) * cm.z, scale * 8);
-    const signX = centerX - normalX * shoulder, signY = centerY - normalY * shoulder;
-    if (barrier) {
-      const cabinetOffset = shoulder + 5 * scale;
-      const cabinetX = centerX - normalX * cabinetOffset;
-      const cabinetY = centerY - normalY * cabinetOffset;
-      drawCrossingCabinet(c, cabinetX, cabinetY, scale);
-      const roadX = rx + (cabinetY - ry) * slope;
-      const closedLength = Math.abs(roadX - cabinetX) + 1.5 * scale;
-      const openLength = Math.max(closedLength, 35 * scale);
-      const closedAngle = roadX >= cabinetX ? 0 : Math.PI;
-      const openAngle = -Math.PI / 2;
-      const delta = Math.atan2(Math.sin(closedAngle - openAngle), Math.cos(closedAngle - openAngle));
-      drawCrossingBoom(c, cabinetX, cabinetY - 2.3 * scale, openAngle + delta * progress,
-        openLength + (closedLength - openLength) * progress, scale, closed && redLeft);
-    }
-    drawCrossingSignal(c, signX, signY, scale, closed, redLeft, whiteLit);
-    hits.push({ type: 'crossing', id, x: signX, y: signY - 16 * scale, rx: Math.max(10, 11 * scale), ry: Math.max(18, 20 * scale) });
-  }
-  c.save();
-  const fs = Math.round(clamp(11 * k, 9, 13));
-  c.font = `700 ${fs}px ui-monospace, monospace`;
-  c.textAlign = 'left';
-  c.textBaseline = 'middle';
-  const labelX = rx + 23 * scale;
-  const labelY = ry - 54 * scale;
-  const width = c.measureText(name).width;
-  c.fillStyle = '#172425df';
-  roundRect(c, labelX - 4, labelY - fs * 0.68, width + 8, fs * 1.36, 3);
-  c.fill();
-  c.fillStyle = '#efe9d5';
-  c.fillText(name, labelX, labelY + 0.5);
-  hits.push({ type: 'crossing', id, x: labelX + width / 2, y: labelY, rx: width / 2 + 4, ry: Math.max(8, fs * 0.68) });
-  c.restore();
-}
 const modelTop = -420, modelBottom = 560;
 const modelTileCache = new Map();
-let aerialView = false;
-const modelCrossings = [];
 const modelM0 = [[0, -262], [800, -258], [1500, -250], [2400, -232], [3200, -218], [4000, -214], [4800, -220], [5600, -230], [6500, -246], [7300, -262]];
 function modelRandom(seed) {
   return () => {
@@ -3035,14 +2897,6 @@ function modelDistance(x, y, pts) {
     min = Math.min(min,Math.hypot(ax+t*dx-x,ay+t*dy-y));
   }
   return min;
-}
-function modelInside(x, y, points) {
-  let inside = false;
-  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-    const [ax, ay] = points[i], [bx, by] = points[j];
-    if ((ay > y) !== (by > y) && x < ax + (y - ay) * (bx - ax) / (by - ay)) inside = !inside;
-  }
-  return inside;
 }
 function houseGeom(p) {
   if (p.geom) return p.geom;
@@ -3536,7 +3390,6 @@ function drawModelTerrain(c, cm) {
   drawTiles(c, cm, modelTileCache, 'm', paintModelTile);
 }
 function drawModelCars() { return []; }
-const SIBRIK = [[1520, modelTop], [1510, -250], [1500, 0], [1490, 214], [1480, modelBottom]];
 function drawModelBridge(c, cm, overpass) {
   const z = cm.z, [ox, oy] = W2S(cm, 0, 0);
   const [l] = S2W(cm, -200, 0), [r] = S2W(cm, cm.w + 200, 0);
@@ -3819,7 +3672,6 @@ const COMMON = {
   KO: { x: 2068, y: 900, label: ['Kényszer-', 'oldás'], col: '#9c3028', cnt: 'KO' },
 };
 const ARM_TEXT = { HB: 'Hívójelzés + a csoport vörös gombja (BE vagy KI oldal)', SK: 'Szigetelés kikapcs. + fekete váltógomb', KO: 'Kényszeroldás + a csoport vörös gombja' };
-const lineAt = (L, f) => [P[L.end][0] + (P[L.entry][0] - P[L.end][0]) * f, P[L.end][1]];
 const TARGETS = {};
 const BX = px => 70 + (px - 40) * 1.0, BY = py => 232 + (py - 105) * 0.365;
 const BP = q => [BX(q[0]), BY(q[1])];
@@ -4764,16 +4616,6 @@ const signalExamples = [...document.querySelectorAll('.signal-example canvas')].
 let sigViewId = null, lastSignalDrawing = '', lastExamplesPhase = null;
 let swViewId = null;
 let sigSeenAt = 0;
-function sigViewRelevant() {
-  if ($('#sigWrap').matches(':hover')) return true;
-  if (sigViewId) {
-    if (activeFrom[sigViewId] && !activeFrom[sigViewId].train) return true;
-    if (SIGS[sigViewId].hivoUntil > now) return true;
-    return trains.some(t => t.state === 'run' && t.nextSig === sigViewId && t.nextSigDist < 900);
-  }
-  if (swViewId) return SW[swViewId].moving;
-  return false;
-}
 function sigAutoHide() {
   const sw = $('#sigWrap');
   if (!sw.classList.contains('open')) { sigSeenAt = performance.now(); return; }
@@ -5709,7 +5551,7 @@ function statusOf(tr) {
     if (tr.by && tr.by.t === 'block') return ['stop', 'ÁLL – váltó/saru!'];
     return ['stop', 'ÁLL'];
   }
-  return ['run', `${Math.round(tr.v * 3.6)} km/h · ${tr.secs ? [...tr.secs].map(s => SEC_NAMES[s]).pop() : ''}`];
+  { const where = tr.secs ? [...tr.secs].map(s => SEC_NAMES[s]).filter(Boolean).pop() : ''; return ['run', `${Math.round(tr.v * 3.6)} km/h` + (where ? ' · ' + where : '')]; }
 }
 function timetableTrain(tr) {
   const formation = PASSENGER_FORMATIONS[tr.formation];
@@ -5862,7 +5704,6 @@ ttBody.addEventListener('keydown', e => {
 });
 let guideOn = true, guidePlan = null, guideItemsNow = [], guideKey = '', deskTab = 'tt';
 const guideList = $('#guideList');
-const SHORT = { KE: 'Keleti', JV: 'Józsefváros', FV: 'Ferencváros', KT: 'Kőbánya-T.', RA: 'Rákos', KK: 'Kőbánya-K.' };
 const sideName = t => t.from ? LINES[t.from].name : 'Kőbánya felső';
 const towardName = t => t.to ? LINES[t.to].name : 'Kőbánya felső';
 const trainName = t => `${t.cat} ${t.no}`;
