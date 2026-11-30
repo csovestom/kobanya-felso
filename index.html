@@ -4268,7 +4268,11 @@ function vesKnobRaw(c, x, y, z, ang, col, num, opt) {
   }
 }
 const KNOB_RED = VES_COL.red, KNOB_GREEN = VES_COL.green, KNOB_BLACK = VES_COL.bakelite;
+let VES_LIT = null, VES_LIT_C = null;
+function vesLit(c, fn) { if (VES_LIT && c === VES_LIT_C) VES_LIT.push(fn); }
+function vesBright(col) { const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(col || ''); return !!m && Math.max(parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)) > 150; }
 function vesWin(c, x, y, w, h, fill, txt, txtCol, z) {
+  if (vesBright(fill)) vesLit(c, () => vesWin(c, x, y, w, h, fill, txt, txtCol, z));
   const e = 2.4 * z + 18;
   vesCached(c, `w|${w.toFixed(3)}|${h.toFixed(3)}|${fill}|${txt}|${txtCol}|${z.toFixed(4)}`, x, y, w / 2 + e, h / 2 + e, (s, X, Y) => vesWinRaw(s, X, Y, w, h, fill, txt, txtCol, z));
 }
@@ -4395,6 +4399,7 @@ function vesLens(c, x, y, r, col, on) {
   c.fillStyle = on ? 'rgba(255,255,255,.7)' : 'rgba(255,255,255,.28)'; c.beginPath(); c.arc(x - r * 0.35, y - r * 0.38, r * 0.28, 0, 7); c.fill();
 }
 function vesSigLamp(c, x, y, d, z, red, green, white) {
+  if (red || green || white) vesLit(c, () => vesSigLamp(c, x, y, d, z, red, green, white));
   vesCached(c, `l|${d}|${z.toFixed(4)}|${red ? 1 : 0}${green ? 1 : 0}${white ? 1 : 0}`, x, y, 31 * z + 18, 6 * z + 18, (s, X, Y) => vesSigLampRaw(s, X, Y, d, z, red, green, white));
 }
 function vesSigLampRaw(c, x, y, d, z, red, green, white) {
@@ -4437,7 +4442,6 @@ function drawBoardBg(c, cm, z, fs, outer) {
   { const v = c.createRadialGradient((x0 + x1) / 2, (y0 + y1) / 2, (y1 - y0) * 0.25, (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) * 0.55);
     v.addColorStop(0, 'rgba(70,52,22,0)'); v.addColorStop(1, 'rgba(70,52,22,.42)'); c.fillStyle = v; c.fillRect(x0, y0, x1 - x0, y1 - y0); }
   c.restore();
-  if (pultDark()) { c.fillStyle = 'rgba(20,24,44,.38)'; c.fillRect(x0, y0, x1 - x0, y1 - y0); }
   c.fillStyle = '#0000002e'; c.fillRect(x0, y0, x1 - x0, 3 * z); c.fillRect(x0, y0, 3 * z, y1 - y0);
   c.strokeStyle = '#8c7f5e'; c.lineWidth = 1; c.strokeRect(x0 + 3 * z, y0 + 3 * z, x1 - x0 - 6 * z, y1 - y0 - 6 * z);
   pTextHalo(c, 'KŐBÁNYA FELSŐ', ...W2S(cm, 1760, 238), fs(13), '#16130e', 'center', 'rgba(205,190,150,.85)');
@@ -4453,7 +4457,7 @@ function drawBoard(c, cm, hits, z, fs) {
     strokePoly(c, p, '#14120e', 7.5 * z + 1);
     const pp = trimPoly(p, 2.5 * z, 2.5 * z);
     const col = occLit.has(e.id) ? '#ff2a1a' : edgeRouteLocked(e) ? '#fffbe6' : green.has(e.id) ? '#ffd23a' : null;
-    if (col) { c.shadowColor = col; c.shadowBlur = 3 * pultGlow; strokePoly(c, pp, col, 3.4 * z); c.shadowBlur = 0; }
+    if (col) { const lit = () => { c.shadowColor = col; c.shadowBlur = 3 * pultGlow; strokePoly(c, pp, col, 3.4 * z); c.shadowBlur = 0; }; lit(); vesLit(c, lit); }
     else strokePoly(c, pp, '#3b372e', 3.4 * z);
   }
   for (const k of TRACKS) { const q = LB.tr[k]; pTextHalo(c, ROMAN[k].replace('.', ''), q[0], q[1], fs(10), '#16130e', 'center', HALO); }
@@ -4479,6 +4483,7 @@ function drawBoard(c, cm, hits, z, fs) {
     const arrow = (dx, on, flip) => { c.fillStyle = on ? '#e0a400' : '#6f6650'; c.beginPath(); const d = flip * 4 * z; c.moveTo(ax + dx * z + d, ay); c.lineTo(ax + dx * z - d, ay - 3.5 * z); c.lineTo(ax + dx * z - d, ay + 3.5 * z); c.closePath(); c.fill(); };
     arrow(0, L.dir === outDir, outDir); arrow(10, L.dir === -outDir, -outDir);
     lampDot(c, ax + 20 * z, ay, 2.6 * z, occ ? '#ff2a1a' : '#4f4838');
+    if (occ) { const lx = ax + 20 * z; vesLit(c, () => lampDot(c, lx, ay, 2.6 * z, '#ff2a1a')); }
     hits.push({ type: 'pLine', id: L.id, x: ax + 10 * z, y: ay, rx: 14 * z, ry: 6 * z });
   }
 }
@@ -4525,7 +4530,7 @@ function drawGroup(c, cm, g, z, fs, hits, bgOnly) {
   vesWin(c, rx - cw / 2 - 1 * z, wy, cw, wh, locked ? '#f7f3e3' : '#3dcf5a', '', null, z);
   vesWin(c, rx + cw / 2 + 1 * z, wy, cw, wh, sigWin === 'half' ? '#f7f3e3' : sigWin, '', null, z);
   if (sigWin === 'half') { c.fillStyle = '#d8321f'; c.fillRect(rx + 1 * z, wy, cw, wh / 2); }
-  if (r && r.forceAt > now) lampDot(c, rx, wy - 10 * z, 3 * z, blink % 0.8 < 0.4 ? '#f4f0df' : null);
+  if (r && r.forceAt > now) { lampDot(c, rx, wy - 10 * z, 3 * z, blink % 0.8 < 0.4 ? '#f4f0df' : null); if (blink % 0.8 < 0.4) vesLit(c, () => lampDot(c, rx, wy - 10 * z, 3 * z, '#f4f0df')); }
   vesKnob(c, rx, ry, z * 1.15, vesAng('r' + g.id, (dir === 'BE' ? -1 : 1) * deg * Math.PI / 180) + jam('rBE') + jam('rKI'), KNOB_RED, g.L.entry);
   if (clear && deg === 90) {
     const w = cw * 2 + 4 * z, h = 14 * z, bx = dir === 'BE' ? rx - w / 2 : rx;
@@ -4561,7 +4566,6 @@ function vesStatic(c, cm, z, fs) {
     s.save(); s.globalAlpha = 0.6; s.fillStyle = vesPat(s); s.fillRect(0, 0, cm.w, cm.h); s.restore();
     pultGlow = 1;
     { const bc = vesBoardCam(cm); drawBoardBg(s, bc, bc.z, v => Math.max(7, Math.round(v * bc.z)), cm); }
-    if (dark) { s.save(); s.globalCompositeOperation = 'multiply'; s.fillStyle = '#5c6f96'; s.fillRect(0, W2S(cm, 0, 523)[1], cm.w, cm.h); s.restore(); }
     const [, dy] = W2S(cm, 0, 526);
     s.fillStyle = '#0b120d'; s.fillRect(0, dy - 3 * z, cm.w, 3 * z);
     for (const g of Object.values(VES)) drawGroup(s, cm, g, z, fs, null, true);
@@ -4617,6 +4621,7 @@ function drawPult(c, cm) {
   const fs = s => Math.max(7, Math.round(s * z));
   vesStatic(c, cm, z, fs);
   pultGlow = 1;
+  const night = pultDark(); VES_LIT = night ? [] : null; VES_LIT_C = c;
   { const bc = vesBoardCam(cm); drawBoard(c, bc, hits, bc.z, v => Math.max(7, Math.round(v * bc.z))); }
   if (pultDark()) pultGlow = 1.3;
   for (const g of Object.values(VES)) drawGroup(c, cm, g, z, fs, hits);
@@ -4635,6 +4640,7 @@ function drawPult(c, cm) {
       pText(q, id, X, Y + 0.5, fs(10.5), '#2a2418', 'center', 28 * z);
       lampDot(q, X + 22 * z, Y, 3.2 * z, dot);
     });
+    if (dot) vesLit(c, () => lampDot(c, x + 22 * z, py, 3.2 * z, dot));
     hits.push({ type: 'vSw', id, x, y: (wy + py) / 2, rx: 34 * z, ry: (py - wy) / 2 + 8 * z, kx: x, ky: y, kr: 25 * z });
     for (const g of Object.values(VES)) if (g.need && g.needUntil > now2 && g.need.includes(id)) drawGuideRing(c, x, y, 25 * z);
   }
@@ -4652,6 +4658,13 @@ function drawPult(c, cm) {
     }
     hits.push({ type: 'pCommon', id, x, y, rx: 15 * z, ry: 15 * z });
   }
+  if (night) {
+    const L = VES_LIT; VES_LIT = null;
+    c.save(); c.globalCompositeOperation = 'multiply'; c.fillStyle = '#6a7898'; c.fillRect(0, 0, cm.w, cm.h);
+    c.globalCompositeOperation = 'source-over'; c.fillStyle = 'rgba(8,12,28,.22)'; c.fillRect(0, 0, cm.w, cm.h); c.restore();
+    for (const f of L) f();
+  }
+  VES_LIT = null;
   if (hover && hover.cv === c.canvas) { c.strokeStyle = '#ffffffaa'; c.lineWidth = 1; c.strokeRect(hover.x - hover.rx, hover.y - hover.ry, hover.rx * 2, hover.ry * 2); }
   for (const h of hits) if (guideHL.pult.has(h.type + ':' + h.id)) { if (h.kx != null) drawGuideRing(c, h.kx, h.ky, h.kr); else drawGuideRing(c, h.x, h.y, Math.min(h.rx, h.ry) + 4 * z); }
   drawPultHands(c, hits, z);
