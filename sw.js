@@ -1,4 +1,4 @@
-const CACHE = 'kobanya-felso-v31';
+const CACHE = 'kobanya-felso-v32';
 const FILES = [
   './',
   'index.html',
