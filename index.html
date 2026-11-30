@@ -4472,8 +4472,41 @@ function vesStatic(c, cm, z, fs) {
   }
   c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(S.cv, 0, 0); c.restore();
 }
+const VES_SIG = new WeakMap();
+function vesGenHook(cv) {
+  if (cv.__vesGen != null) return;
+  cv.__vesGen = 0;
+  for (const prop of ['width', 'height']) {
+    const d = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, prop);
+    Object.defineProperty(cv, prop, { configurable: true, get() { return d.get.call(this); }, set(v) { this.__vesGen++; d.set.call(this, v); } });
+  }
+}
+function vesSig(c, cm, last) {
+  const t = performance.now(), lt = last ? last.t : 0;
+  vesGenHook(c.canvas);
+  if (guideHL.pult.size || vesFind || (handFx && handFx.until > lt)) return null;
+  for (const k in VES_ANG) if (VES_ANG[k].t0 + 170 > lt) return null;
+  const o = [c.canvas.__vesGen, c.canvas.width, c.canvas.height, cm.x, cm.y, cm.z, cm.zx, cm.zy, cm.w, cm.h, pultDark(), armed,
+    blink % 0.5 < 0.25, blink % 0.8 < 0.4, blink % 4 < 3.97, COUNT.HB, COUNT.SK, COUNT.KO];
+  for (const g of Object.values(VES)) {
+    if (g.jam + 460 > lt) return null;
+    o.push(g.green, g.red, g.route, g.done, g.forced, g.okDefs.join(), g.need && g.needUntil > t ? g.need.join() : '');
+  }
+  for (const r of active) o.push(r.id, r.forceAt > now, r.sigReq, r.second);
+  for (const id in ASP) o.push(ASP[id]);
+  for (const id in SEC) o.push(SEC[id].occ ? 1 : 0, SEC[id].lock || '');
+  for (const e of EDGES) o.push(e.occ ? 1 : 0);
+  for (const id in SW) { const w = SW[id]; o.push(w.pos, w.moving ? w.target : ''); }
+  for (const id in LINES) o.push(LINES[id].dir);
+  if (hover && hover.cv === c.canvas) o.push(hover.type, hover.id, hover.x, hover.y);
+  if (c.canvas === pc && document.activeElement === pc) o.push(vesKbd.i, vesKbd.key);
+  return o.join('|');
+}
 function drawPult(c, cm) {
   vesSync();
+  const last = VES_SIG.get(c), sig = vesSig(c, cm, last), t = performance.now();
+  if (sig !== null && last && last.sig === sig && t - last.t < 500) return;
+  VES_SIG.set(c, { sig, t });
   const hits = []; const z = cm.z; cm.zx2 = cm.zx || cm.z;
   const fs = s => Math.max(7, Math.round(s * z));
   vesStatic(c, cm, z, fs);
