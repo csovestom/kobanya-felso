@@ -44,7 +44,6 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 
-
 <title>Kőbánya felső Forgalmi Szimulátor</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20viewBox%3D%22-10%20-40%20580%20660%22%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%3E%3Crect%20x%3D%22-10%22%20y%3D%22-40%22%20width%3D%22580%22%20height%3D%22660%22%20rx%3D%2260%22%20fill%3D%22%23e8dcb4%22/%3E%3Cdefs%3E%3Cmask%20id%3D%22mvM%22%3E%3Crect%20x%3D%220%22%20y%3D%220%22%20width%3D%22560%22%20height%3D%22600%22%20fill%3D%22%23fff%22/%3E%3Cpath%20d%3D%22M256.6%20187.3A108%20108%200%201%201%20256.6%20392.7L265.0%20367.0A81%2081%200%201%200%20265.0%20213.0Z%22%20fill%3D%22%23000%22/%3E%3Cpath%20d%3D%22M0%20262H290A26.5%2026.5%200%200%201%20290%20315H0Z%22%20fill%3D%22%23000%22/%3E%3C/mask%3E%3C/defs%3E%3Cg%20mask%3D%22url%28%23mvM%29%22%20fill%3D%22%231f2a1f%22%3E%3Ccircle%20cx%3D%22290%22%20cy%3D%22290%22%20r%3D%22165%22/%3E%3Cpath%20d%3D%22M12%20208H540L516%20262H38Z%22/%3E%3Cpath%20d%3D%22M40%20315H512L488%20370H64Z%22/%3E%3C/g%3E%3C/svg%3E">
 <style>
@@ -4077,10 +4076,36 @@ function vesAng(key, target) {
   return vesAngNow(a, nowT);
 }
 function vesAngNow(a, t) { const f = Math.min(1, (t - a.t0) / 160); return a.from + (a.to - a.from) * (1 - Math.pow(1 - f, 3)); }
+const VES_KC = new Map();
+function vesCached(c, key, x, y, hw, hh, draw) {
+  const m = c.getTransform(), k = m.a;
+  if (m.b || m.c || Math.abs(m.d - k) > 1e-9 || !(k > 0)) return draw(c, x, y);
+  const dx = m.e + x * k, dy = m.f + y * k, ix = Math.floor(dx), iy = Math.floor(dy);
+  const fx = Math.round((dx - ix) * 4) / 4, fy = Math.round((dy - iy) * 4) / 4;
+  const W = Math.ceil(hw * k) + 2, H = Math.ceil(hh * k) + 2;
+  if (ix + W < 0 || iy + H < 0 || ix - W > c.canvas.width || iy - H > c.canvas.height) return;
+  if (W * H > 40000) return draw(c, x, y);
+  const id = `${key}|${k.toFixed(4)}|${fx}|${fy}|${pultGlow}`;
+  let spr = VES_KC.get(id);
+  if (spr) { VES_KC.delete(id); VES_KC.set(id, spr); }
+  else {
+    spr = document.createElement('canvas'); spr.width = W * 2; spr.height = H * 2;
+    const s = spr.getContext('2d'); s.setTransform(k, 0, 0, k, 0, 0);
+    draw(s, (W + fx) / k, (H + fy) / k);
+    VES_KC.set(id, spr);
+    if (VES_KC.size > 500) { let n = 150; for (const kk of VES_KC.keys()) { VES_KC.delete(kk); if (--n <= 0) break; } }
+  }
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(spr, ix - W, iy - H); c.restore();
+}
 function vesKnob(c, x, y, z, ang, col, num, opt) {
+  const seed = Math.round(x * 7 + y * 3), o = Object.assign({}, opt, { seed });
+  vesCached(c, `k|${col}|${z.toFixed(4)}|${ang.toFixed(4)}|${seed}|${num || ''}|${opt && opt.locked ? 1 : 0}`, x, y, 48 * z, 48 * z,
+    (s, X, Y) => vesKnobRaw(s, X, Y, z, ang, col, num, o));
+}
+function vesKnobRaw(c, x, y, z, ang, col, num, opt) {
   opt = opt || {};
   const R = 21 * z, r = 19.5 * z, ri = 0.5 * R, bw = 0.64 * r, tw = 0.3 * r, ty = -1.02 * r, tt = -1.58 * r, by = 0.12 * r;
-  const seed = Math.round(x * 7 + y * 3), dark = col === VES_COL.bakelite;
+  const seed = opt.seed ?? Math.round(x * 7 + y * 3), dark = col === VES_COL.bakelite;
   c.save(); c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 4 * z; c.shadowOffsetX = 1.5 * z; c.shadowOffsetY = 2.5 * z;
   c.fillStyle = '#121310'; c.beginPath(); c.arc(x, y, R, 0, 7); c.fill(); c.restore();
   const fin = () => { c.beginPath(); c.moveTo(-bw, by); c.lineTo(-tw, ty); c.bezierCurveTo(-tw * 1.05, ty + (tt - ty) * 0.75, -tw * 0.55, tt, 0, tt); c.bezierCurveTo(tw * 0.55, tt, tw * 1.05, ty + (tt - ty) * 0.75, tw, ty); c.lineTo(bw, by); c.closePath(); };
@@ -4124,6 +4149,10 @@ function vesKnob(c, x, y, z, ang, col, num, opt) {
 }
 const KNOB_RED = VES_COL.red, KNOB_GREEN = VES_COL.green, KNOB_BLACK = VES_COL.bakelite;
 function vesWin(c, x, y, w, h, fill, txt, txtCol, z) {
+  const e = 2.4 * z + 18;
+  vesCached(c, `w|${w.toFixed(3)}|${h.toFixed(3)}|${fill}|${txt}|${txtCol}|${z.toFixed(4)}`, x, y, w / 2 + e, h / 2 + e, (s, X, Y) => vesWinRaw(s, X, Y, w, h, fill, txt, txtCol, z));
+}
+function vesWinRaw(c, x, y, w, h, fill, txt, txtCol, z) {
   const f = 2.4 * z;
   c.fillStyle = '#060706'; c.fillRect(x - w / 2 - f, y - h / 2 - f, w + f * 2, h + f * 2);
   c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x - w / 2 - f, y + h / 2 + f); c.lineTo(x + w / 2 + f, y + h / 2 + f); c.lineTo(x + w / 2 + f, y - h / 2 - f); c.stroke();
@@ -4153,35 +4182,43 @@ function vesPlate(c, x, y, w, h, lines, z) {
   lines.forEach((t, i) => pText(c, t, x + w / 2, y + h * (lines.length === 1 ? 0.5 : (i + 0.5) / lines.length) + 0.5, Math.max(6, Math.round(10 * z)), '#2a2418', 'center', w - 12 * z));
   for (const sx of [x + 4 * z, x + w - 4 * z]) vesScrew(c, sx, y + h / 2, Math.max(1.2, 2 * z), sx);
 }
-function drawHeader(c, cm, z, fs) {
+function drawHeader(c, cm, z, fs, part) {
+  const bgP = part !== 'fg', fgP = part !== 'bg';
   const [x0, y0] = W2S(cm, 14, 208), [x1, y1] = W2S(cm, 2110, 244);
-  vesPanel(c, x0, y0, x1 - x0, y1 - y0, z, 3);
+  if (bgP) vesPanel(c, x0, y0, x1 - x0, y1 - y0, z, 3);
   const hh = y1 - y0, cy = (y0 + y1) / 2;
   const [px] = W2S(cm, 30, 0), [px2] = W2S(cm, 250, 0);
+  const [lx] = W2S(cm, 284, 0), lr = Math.min(hh * 0.22, 7 * z);
+  if (bgP) {
   vesLabel(c, px, y0 + hh * 0.16, px2 - px, hh * 0.68, z);
   pText(c, 'VES', (px + px2) / 2, y0 + hh * 0.35, fs(11), '#2a2418');
   pText(c, 'BIZTOSÍTÓBERENDEZÉS KEZELŐPULT', (px + px2) / 2, y0 + hh * 0.64, fs(7), '#2a2418', 'center', px2 - px - 8);
-  const [lx] = W2S(cm, 284, 0), lr = Math.min(hh * 0.22, 7 * z);
   c.fillStyle = '#0b0c0a'; c.beginPath(); c.arc(lx, cy, lr + 2.5 * z, 0, 7); c.fill();
+  }
+  if (fgP) {
   const on = blink % 4 < 3.97, lg = c.createRadialGradient(lx - lr * 0.3, cy - lr * 0.3, 0, lx, cy, lr);
   lg.addColorStop(0, '#fff2c0'); lg.addColorStop(0.5, '#f1a21c'); lg.addColorStop(1, '#8a4a08');
   c.save(); if (on) { c.shadowColor = '#ffb020'; c.shadowBlur = 8 * pultGlow; } c.fillStyle = lg; c.beginPath(); c.arc(lx, cy, lr, 0, 7); c.fill(); c.restore();
-  pText(c, 'BERENDEZÉS', lx + lr + 6 * z, cy - hh * 0.16, fs(6.5), '#e3d6b6', 'left'); pText(c, 'ÜZEMBEN', lx + lr + 6 * z, cy + hh * 0.18, fs(6.5), '#e3d6b6', 'left');
+  }
+  if (bgP) pText(c, 'BERENDEZÉS', lx + lr + 6 * z, cy - hh * 0.16, fs(6.5), '#e3d6b6', 'left'); pText(c, 'ÜZEMBEN', lx + lr + 6 * z, cy + hh * 0.18, fs(6.5), '#e3d6b6', 'left');
   const legend = (wx0, wx1, title, items) => {
     const [a] = W2S(cm, wx0, 0), [b] = W2S(cm, wx1, 0);
+    const step = (b - a) / items.length;
+    if (fgP) items.forEach(([col, txt, blinkIt], i) => { if (blinkIt) lampDot(c, a + step * i + 9 * z, y0 + hh * 0.64, 3.2 * z, blink % 0.8 < 0.4 ? '#3a3a36' : col); });
+    if (!bgP) return;
     c.fillStyle = '#0d120f'; c.fillRect(a, y0 + hh * 0.12, b - a, hh * 0.76);
     c.strokeStyle = 'rgba(227,214,182,.35)'; c.lineWidth = 1; c.strokeRect(a + 0.5, y0 + hh * 0.12 + 0.5, b - a - 1, hh * 0.76 - 1);
     pText(c, title, (a + b) / 2, y0 + hh * 0.3, fs(7), '#e3d6b6', 'center', b - a - 6);
-    const step = (b - a) / items.length;
     items.forEach(([col, txt, blinkIt], i) => {
       const ix = a + step * i + 9 * z, iy = y0 + hh * 0.64;
-      lampDot(c, ix, iy, 3.2 * z, blinkIt && blink % 0.8 < 0.4 ? '#3a3a36' : col);
+      if (!blinkIt) lampDot(c, ix, iy, 3.2 * z, col);
       pText(c, txt, ix + 6 * z, iy, fs(6.5), '#d8ccaa', 'left', step - 16 * z);
     });
   };
   legend(400, 760, 'VÁLTÓ ÁLLÁSJELZÉS', [['#f7f3e3', '+ / − végállás'], ['#ff3a24', 'átállítás', true], ['#ffd23a', 'lezárva']]);
   legend(800, 1250, 'VÁGÁNY FOGLALTSÁG', [['#ff2a1a', 'foglalt'], ['#fffbe6', 'vágányút lezárva'], ['#ffd23a', 'első lezárás']]);
   legend(1290, 1700, 'JELZŐ ÁLLÁS', [['#ff2a1a', 'megállj'], ['#3dff7a', 'szabad'], ['#f4f0df', 'hívójelzés', true]]);
+  if (!bgP) return;
   const [qx] = W2S(cm, 1760, 0), [qx2] = W2S(cm, 2094, 0);
   vesLabel(c, qx, y0 + hh * 0.16, qx2 - qx, hh * 0.68, z);
   pText(c, 'KŐBÁNYA FELSŐ', (qx + qx2) / 2, y0 + hh * 0.37, fs(9), '#2a2418');
@@ -4280,6 +4317,9 @@ function vesLens(c, x, y, r, col, on) {
   c.fillStyle = on ? 'rgba(255,255,255,.7)' : 'rgba(255,255,255,.28)'; c.beginPath(); c.arc(x - r * 0.35, y - r * 0.38, r * 0.28, 0, 7); c.fill();
 }
 function vesSigLamp(c, x, y, d, z, red, green, white) {
+  vesCached(c, `l|${d}|${z.toFixed(4)}|${red ? 1 : 0}${green ? 1 : 0}${white ? 1 : 0}`, x, y, 31 * z + 18, 6 * z + 18, (s, X, Y) => vesSigLampRaw(s, X, Y, d, z, red, green, white));
+}
+function vesSigLampRaw(c, x, y, d, z, red, green, white) {
   const at = k => x + d * k * z, lr = 2.7 * z;
   c.fillStyle = '#0d0d0c'; c.fillRect(Math.min(at(1), at(6)), y - 1.3 * z, Math.abs(at(6) - at(1)), 2.6 * z);
   roundRect(c, Math.min(at(13.5), at(29)), y - 4.4 * z, 15.5 * z, 8.8 * z, 4.4 * z);
@@ -4293,7 +4333,7 @@ function pTextHalo(c, txt, x, y, size, col, align, halo) {
   c.lineJoin = 'round'; c.strokeStyle = halo; c.lineWidth = Math.max(2, size * 0.32); c.strokeText(txt, x, y);
   c.fillStyle = col; c.fillText(txt, x, y);
 }
-function drawBoard(c, cm, hits, z, fs) {
+function drawBoardBg(c, cm, z, fs) {
   const [x0, y0] = W2S(cm, 30, 254), [x1, y1] = W2S(cm, 2094, 518);
   vesPanel(c, x0 - 10 * z, y0 - 8 * z, x1 - x0 + 20 * z, y1 - y0 + 16 * z, z, 11, { col: VES_COL.rim });
   const bg = c.createLinearGradient(0, y0, 0, y1);
@@ -4316,9 +4356,12 @@ function drawBoard(c, cm, hits, z, fs) {
   if (pultDark()) { c.fillStyle = 'rgba(20,24,44,.38)'; c.fillRect(x0, y0, x1 - x0, y1 - y0); }
   c.fillStyle = '#0000002e'; c.fillRect(x0, y0, x1 - x0, 3 * z); c.fillRect(x0, y0, 3 * z, y1 - y0);
   c.strokeStyle = '#8c7f5e'; c.lineWidth = 1; c.strokeRect(x0 + 3 * z, y0 + 3 * z, x1 - x0 - 6 * z, y1 - y0 - 6 * z);
+  pTextHalo(c, 'KŐBÁNYA FELSŐ', ...W2S(cm, 1062, 263), fs(13), '#16130e', 'center', 'rgba(205,190,150,.85)');
+}
+function drawBoard(c, cm, hits, z, fs) {
+  const [x0, y0] = W2S(cm, 30, 254), [x1, y1] = W2S(cm, 2094, 518);
   const B = q => W2S(cm, ...BP(q));
   const LB = vesLayoutLabels(c, cm, z, fs, B, [x0, y0, x1, y1]), HALO = 'rgba(205,190,150,.85)';
-  pTextHalo(c, 'KŐBÁNYA FELSŐ', ...W2S(cm, 1062, 263), fs(13), '#16130e', 'center', HALO);
   const occLit = occupiedSectionEdges(), green = new Set();
   for (const g of Object.values(VES)) if (g.green && !g.route) for (const d of g.okDefs) for (const e of ROUTE[d].edges) green.add(e);
   for (const e of EDGES) {
@@ -4355,14 +4398,9 @@ function drawBoard(c, cm, hits, z, fs) {
     hits.push({ type: 'pLine', id: L.id, x: ax + 10 * z, y: ay, rx: 14 * z, ry: 6 * z });
   }
 }
-function drawGroup(c, cm, g, z, fs, hits) {
+function drawGroup(c, cm, g, z, fs, hits, bgOnly) {
   const [gx, gy] = W2S(cm, g.x, g.top), [gx2, gy2] = W2S(cm, g.x + g.w, g.top + 130);
-  vesPanel(c, gx, gy, gx2 - gx, gy2 - gy, z, VES_ORDER.indexOf(g.id) + 20, { screws: false });
-  const [px, py] = W2S(cm, g.x + 5, g.top + 4);
-  vesPlate(c, px, py, gx2 - gx - 10 * z, 15 * z, [VES_PLATE[g.id].join(' ')], z);
   const [, wy] = W2S(cm, 0, g.top + 31), [, sy0] = W2S(cm, 0, g.top + 41), [, sy1] = W2S(cm, 0, g.top + 44);
-  c.fillStyle = '#0b120d'; c.fillRect(gx + 4 * z, sy0, gx2 - gx - 8 * z, sy1 - sy0 + 1);
-  c.fillStyle = 'rgba(255,255,255,.14)'; c.fillRect(gx + 4 * z, sy1, gx2 - gx - 8 * z, 1);
   const [, ly] = W2S(cm, 0, g.top + 116);
   const half = VES_PITCH * g.k * cm.zx2 / 2, cw = Math.min(half - 3 * z, 24 * z), wh = 12 * z;
   const jam = k => g.jamKey === k && performance.now() - g.jam < 450 ? Math.sin((performance.now() - g.jam) / 22) * 0.12 : 0;
@@ -4378,6 +4416,22 @@ function drawGroup(c, cm, g, z, fs, hits) {
     else pText(c, a, x, ly + 0.5, fs(9.5), '#16130e', 'center', w - 2);
   };
   const [rx, ry] = W2S(cm, g.redX, g.redY);
+  const nm = k => ROMAN[k].replace('.', '');
+  if (bgOnly) {
+    vesPanel(c, gx, gy, gx2 - gx, gy2 - gy, z, VES_ORDER.indexOf(g.id) + 20, { screws: false });
+    const [px, py] = W2S(cm, g.x + 5, g.top + 4);
+    vesPlate(c, px, py, gx2 - gx - 10 * z, 15 * z, [VES_PLATE[g.id].join(' ')], z);
+    c.fillStyle = '#0b120d'; c.fillRect(gx + 4 * z, sy0, gx2 - gx - 8 * z, sy1 - sy0 + 1);
+    c.fillStyle = 'rgba(255,255,255,.14)'; c.fillRect(gx + 4 * z, sy1, gx2 - gx - 8 * z, 1);
+    vesWear(c, rx, ry, 30 * z);
+    plate(rx, 'BE', 'KI');
+    g.knobs.forEach((pair, i) => {
+      const [kx, ky] = W2S(cm, ...g.knobXY[i]);
+      vesWear(c, kx, ky, 30 * z);
+      if (pair.length > 1) plate(kx, nm(pair[0]), nm(pair[1])); else plate(kx, nm(pair[0]));
+    });
+    return;
+  }
   const r = g.route && active.find(q => q.id === g.route);
   const dir = g.red ? g.red.slice(0, 2) : null, deg = g.red ? +g.red.slice(2) : 0;
   const ang = (dir === 'BE' ? -1 : 1) * deg * Math.PI / 180 + jam('rBE') + jam('rKI');
@@ -4388,9 +4442,7 @@ function drawGroup(c, cm, g, z, fs, hits) {
   vesWin(c, rx + cw / 2 + 1 * z, wy, cw, wh, sigWin === 'half' ? '#f7f3e3' : sigWin, '', null, z);
   if (sigWin === 'half') { c.fillStyle = '#d8321f'; c.fillRect(rx + 1 * z, wy, cw, wh / 2); }
   if (r && r.forceAt > now) lampDot(c, rx, wy - 10 * z, 3 * z, blink % 0.8 < 0.4 ? '#f4f0df' : null);
-  vesWear(c, rx, ry, 30 * z);
   vesKnob(c, rx, ry, z * 1.15, vesAng('r' + g.id, (dir === 'BE' ? -1 : 1) * deg * Math.PI / 180) + jam('rBE') + jam('rKI'), KNOB_RED, g.L.entry);
-  plate(rx, 'BE', 'KI');
   if (clear && deg === 90) {
     const w = cw * 2 + 4 * z, h = 14 * z, bx = dir === 'BE' ? rx - w / 2 : rx;
     c.fillStyle = '#fff6c8'; c.shadowColor = '#fff6c8'; c.shadowBlur = 4 * pultGlow; c.fillRect(bx, ly - h / 2, w / 2, h); c.shadowBlur = 0;
@@ -4402,38 +4454,57 @@ function drawGroup(c, cm, g, z, fs, hits) {
   g.knobs.forEach((pair, i) => {
     const [kx, ky] = W2S(cm, ...g.knobXY[i]);
     const on = pair.indexOf(g.green), a = on < 0 ? 0 : (pair.length > 1 && on === 0 ? -1 : 1) * Math.PI / 4;
-    const nm = k => ROMAN[k].replace('.', '');
     if (pair.length > 1) pair2(kx, nm(pair[0]), nm(pair[1]), on === 0 ? '#f7f3e3' : null, on === 1 ? '#f7f3e3' : null);
     else vesWin(c, kx, wy, cw, wh, on === 0 ? '#f7f3e3' : null, on === 0 ? nm(pair[0]) : '', null, z);
-    vesWear(c, kx, ky, 30 * z);
     vesKnob(c, kx, ky, z * 1.15, vesAng('g' + g.id + i, a) + jam('g' + pair[0]) + jam('g' + (pair[1] || '')), KNOB_GREEN, '');
-    if (pair.length > 1) plate(kx, nm(pair[0]), nm(pair[1])); else plate(kx, nm(pair[0]));
     pair.forEach((k, j) => {
       const single = pair.length < 2;
       hits.push({ type: 'vGr', id: g.id + '.' + k, x: single ? kx : kx + (j ? half / 2 : -half / 2), y: hy, rx: single ? half : half / 2, ry: hry, kx, ky, kr: 27 * z });
     });
   });
 }
+const VES_STATIC = new WeakMap();
+function vesStatic(c, cm, z, fs) {
+  const m = c.getTransform(), cv0 = c.canvas, dark = pultDark();
+  if (!cv0.width || !cv0.height) return;
+  const key = [cm.w, cm.h, z, cm.zx, cm.zy, cm.x, cm.y, cv0.width, cv0.height, m.a, m.b, m.c, m.d, m.e, m.f, dark].join('|');
+  let S = VES_STATIC.get(c);
+  if (!S || S.key !== key) {
+    const cv = S ? S.cv : document.createElement('canvas');
+    cv.width = cv0.width; cv.height = cv0.height;
+    const s = cv.getContext('2d'); s.setTransform(m);
+    s.fillStyle = VES_COL.rim; s.fillRect(0, 0, cm.w, cm.h);
+    s.save(); s.globalAlpha = 0.6; s.fillStyle = vesPat(s); s.fillRect(0, 0, cm.w, cm.h); s.restore();
+    pultGlow = 1;
+    drawHeader(s, cm, z, fs, 'bg');
+    drawBoardBg(s, cm, z, fs);
+    if (dark) { s.save(); s.globalCompositeOperation = 'multiply'; s.fillStyle = '#5c6f96'; s.fillRect(0, W2S(cm, 0, 523)[1], cm.w, cm.h); s.restore(); }
+    const [, dy] = W2S(cm, 0, 526);
+    s.fillStyle = '#0b120d'; s.fillRect(0, dy - 3 * z, cm.w, 3 * z);
+    for (const g of Object.values(VES)) drawGroup(s, cm, g, z, fs, null, true);
+    { const [ax, ay] = W2S(cm, 14, 810), [bx, by] = W2S(cm, 1882, 994); vesPanel(s, ax, ay, bx - ax, by - ay, z, 41); }
+    for (const xy of Object.values(SWBTN)) { const [x, y] = W2S(cm, ...xy); vesWear(s, x, y, 28 * z); }
+    { const [ax, ay] = W2S(cm, 1890, 810), [bx, by] = W2S(cm, 2110, 994); vesPanel(s, ax, ay, bx - ax, by - ay, z, 43); }
+    for (const id in COMMON) {
+      const b = COMMON[id], [x, y] = W2S(cm, b.x, b.y), labelY = y + Math.max(12, 29 * z);
+      vesLabel(s, x - 31 * z, labelY - 8 * z, 62 * z, (b.label[1] ? 28 : 16) * z, z);
+      pText(s, b.label[0], x, labelY, fs(9.5), '#2a2418', 'center', 58 * z);
+      if (b.label[1]) pText(s, b.label[1], x, labelY + Math.max(8, 12 * z), fs(9.5), '#2a2418', 'center', 58 * z);
+    }
+    S = { key, cv }; VES_STATIC.set(c, S);
+  }
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(S.cv, 0, 0); c.restore();
+}
 function drawPult(c, cm) {
   vesSync();
   const hits = []; const z = cm.z; cm.zx2 = cm.zx || cm.z;
   const fs = s => Math.max(7, Math.round(s * z));
-  c.fillStyle = VES_COL.rim; c.fillRect(0, 0, cm.w, cm.h);
-  c.save(); c.globalAlpha = 0.6; c.fillStyle = vesPat(c); c.fillRect(0, 0, cm.w, cm.h); c.restore();
+  vesStatic(c, cm, z, fs);
   pultGlow = 1;
-  drawHeader(c, cm, z, fs);
+  drawHeader(c, cm, z, fs, 'fg');
   drawBoard(c, cm, hits, z, fs);
-  if (pultDark()) {
-    c.save(); c.globalCompositeOperation = 'multiply'; c.fillStyle = '#5c6f96'; c.fillRect(0, W2S(cm, 0, 523)[1], cm.w, cm.h); c.restore();
-    pultGlow = 1.3;
-  }
-  const [, dy] = W2S(cm, 0, 526);
-  c.fillStyle = '#0b120d'; c.fillRect(0, dy - 3 * z, cm.w, 3 * z);
+  if (pultDark()) pultGlow = 1.3;
   for (const g of Object.values(VES)) drawGroup(c, cm, g, z, fs, hits);
-  {
-    const [ax, ay] = W2S(cm, 14, 810), [bx, by] = W2S(cm, 1882, 994);
-    vesPanel(c, ax, ay, bx - ax, by - ay, z, 41);
-  }
   const locks = vesLockSw(), now2 = performance.now();
   for (const [id, xy] of Object.entries(SWBTN)) {
     const [x, y] = W2S(cm, ...xy); const w = SW[id], s = SEC[w.sec];
@@ -4442,26 +4513,20 @@ function drawPult(c, cm) {
     const mv = w.moving && blink % 0.5 < 0.25;
     vesWin(c, x, wy, 22 * z, 11 * z, w.moving ? (mv ? '#ff3a24' : '#5a1810') : '#f7f3e3', swSign(tgt), null, z);
     const lk = !!(s.lock || locks[id]);
-    vesWear(c, x, y, 28 * z);
     vesKnob(c, x, y, z * 1.05, vesAng('s' + id, tgt === 'N' ? 0 : Math.PI / 2), KNOB_BLACK, '', { locked: lk });
-    vesLabel(c, x - 15 * z, py - 7 * z, 30 * z, 14 * z, z);
-    pText(c, id, x, py + 0.5, fs(10.5), '#2a2418', 'center', 28 * z);
-    lampDot(c, x + 22 * z, py, 3.2 * z, lk ? '#ffd23a' : s.occ ? '#ff2a1a' : null);
+    const dot = lk ? '#ffd23a' : s.occ ? '#ff2a1a' : null;
+    vesCached(c, `s|${id}|${z.toFixed(4)}|${fs(10.5)}|${dot}`, x, py, 30 * z + 16, 8 * z + 16, (q, X, Y) => {
+      vesLabel(q, X - 15 * z, Y - 7 * z, 30 * z, 14 * z, z);
+      pText(q, id, X, Y + 0.5, fs(10.5), '#2a2418', 'center', 28 * z);
+      lampDot(q, X + 22 * z, Y, 3.2 * z, dot);
+    });
     hits.push({ type: 'vSw', id, x, y: (wy + py) / 2, rx: 34 * z, ry: (py - wy) / 2 + 8 * z, kx: x, ky: y, kr: 25 * z });
     for (const g of Object.values(VES)) if (g.need && g.needUntil > now2 && g.need.includes(id)) drawGuideRing(c, x, y, 25 * z);
-  }
-  {
-    const [ax, ay] = W2S(cm, 1890, 810), [bx, by] = W2S(cm, 2110, 994);
-    vesPanel(c, ax, ay, bx - ax, by - ay, z, 43);
   }
   for (const id in COMMON) {
     const b = COMMON[id]; const [x, y] = W2S(cm, b.x, b.y);
     pButton(c, x, y, 11 * z, b.col, id === 'KO' ? '#e8d48a' : null, armed === id, armed === id);
     if (id === 'KO') { c.strokeStyle = '#d8c060'; c.lineWidth = 1; c.beginPath(); c.moveTo(x - 15 * z, y - 15 * z); c.lineTo(x + 15 * z, y + 15 * z); c.stroke(); lampDot(c, x + 12 * z, y + 12 * z, 2.4 * z, '#c9b26a'); }
-    const labelY = y + Math.max(12, 29 * z);
-    vesLabel(c, x - 31 * z, labelY - 8 * z, 62 * z, (b.label[1] ? 28 : 16) * z, z);
-    pText(c, b.label[0], x, labelY, fs(9.5), '#2a2418', 'center', 58 * z);
-    if (b.label[1]) pText(c, b.label[1], x, labelY + Math.max(8, 12 * z), fs(9.5), '#2a2418', 'center', 58 * z);
     if (b.cnt) {
       const w = 46 * z, h = 15 * z, ty = y - 38 * z;
       c.fillStyle = '#2b2a25'; c.fillRect(x - w / 2 - 2.5 * z, ty - 2.5 * z, w + 5 * z, h + 5 * z);
