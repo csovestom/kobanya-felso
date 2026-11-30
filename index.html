@@ -4106,8 +4106,6 @@ function vesKnob(c, x, y, z, ang, col, num, opt) {
     for (let i = 0; i < n; i++) { c.save(); c.beginPath(); c.rect(-r, y0 + i * dh, r * 2, dh + 0.3); c.clip(); c.globalAlpha = 0.7 * (i + 0.5) / n; disc(); c.fill(); c.restore(); } }
   c.restore();
   c.strokeStyle = 'rgba(0,0,0,.62)'; c.lineWidth = Math.max(1, 1.1 * z); c.lineJoin = 'round'; fin(); c.stroke(); c.lineJoin = 'miter';
-  c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = Math.max(0.8, 0.9 * z); c.lineCap = 'round';
-  c.beginPath(); c.moveTo(-bw * 0.86, by - r * 0.32); c.lineTo(-tw * 1.05, ty + r * 0.1); c.stroke(); c.lineCap = 'butt';
   c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.arc(0.5 * z, 0.8 * z, ri + 0.8 * z, 0, 7); c.fill();
   const ig = c.createRadialGradient(-ri * 0.35, -ri * 0.4, 0, 0, 0, ri);
   ig.addColorStop(0, '#f6f0de'); ig.addColorStop(0.7, '#e6dcc2'); ig.addColorStop(1, '#c8bc9e');
