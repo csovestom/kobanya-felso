@@ -988,7 +988,7 @@ html:not(.fekvo) body:not(.paged) #phonePanel{max-height:none;overflow:visible;t
       <output id="routePrompt" hidden></output>
       <div id="mapClock"></div>
     </div>
-    <small class="map-source" id="mapSource">Terepreferencia · Apple Térképek (2026), saját renderek</small>
+    <small class="map-source" id="mapSource">Terepreferencia · Apple és Google Térképek (2026), saját renderek</small>
     <div class="map-scale">
       <span id="scaleReadout" aria-hidden="true"><span></span><i></i></span>
       <div class="grp" role="group" aria-label="Terepasztal nagyítása">
@@ -3209,312 +3209,640 @@ function drawTiles(c, cm, cache, tag, paint) {
   }
   c.restore();
 }
-const M0_TRAFFIC = (() => {
-  let seed = 4711; const r = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
-  const cols = ['#9d493b', '#d1c6a3', '#486887', '#bcc1af', '#6f7f52', '#c9a23a', '#3c4648', '#e4e0d2', '#7b2f2a'];
-  const trailers = ['#d8d4c4', '#b9c2c4', '#8c3b30', '#3f5f7a', '#c7a24a', '#6d7468', '#e9e6da'];
-  const cabs = ['#b33a2a', '#2f5f8f', '#e4e0d2', '#3c4648', '#c9a23a', '#3d7a52'];
-  const lanes = [];
-  for (const side of [-1, 1]) for (const outer of [true, false]) {
-    const list = []; let pos = r() * 120;
-    const loop = outer ? 2600 : 3000;
-    while (pos < loop - 70) {
-      const truck = outer ? r() < 0.55 : r() < 0.08;
-      const len = truck ? 26 + r() * 8 : 10.5 + r() * 3;
-      list.push({ pos, truck, len, col: truck ? trailers[Math.floor(r() * trailers.length)] : cols[Math.floor(r() * cols.length)], cab: cabs[Math.floor(r() * cabs.length)] });
-      pos += len + (outer ? 35 + r() * 170 : 55 + r() * 280);
-    }
-    lanes.push({ side, off: side * (13 + (outer ? 3.9 : -3.9)), v: outer ? 30 : 44, loop, list });
+const kfLen = pts => { let s = 0; for (let i = 1; i < pts.length; i++) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return s; };
+function kfSide(pts, d) {
+  return pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [p[0] - (b[1] - a[1]) / l * d, p[1] + (b[0] - a[0]) / l * d];
+  });
+}
+function kfAtY(pts, y) {
+  for (let i = 1; i < pts.length; i++) { const [ax, ay] = pts[i - 1], [bx, by] = pts[i]; if ((ay - y) * (by - y) <= 0 && ay !== by) return ax + (bx - ax) * (y - ay) / (by - ay); }
+  return pts[0][0];
+}
+function kfSliceY(pts, y0, y1) {
+  const out = [];
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
+    if (ay >= y0 && ay <= y1) out.push([ax, ay]);
+    for (const yc of [y0, y1]) if ((ay - yc) * (by - yc) < 0) out.push([ax + (bx - ax) * (yc - ay) / (by - ay), yc]);
   }
-  return lanes;
-})();
-function modelTruck(c, x, y, angle, trailer, cab, len) {
-  const w = 5.4, cabLen = 5.2;
-  c.save(); c.translate(x, y); c.rotate(angle);
-  modelOval(c, 1.2, 2, w * .7, len * .52, '#2b302775');
-  roundRect(c, -w / 2, -len / 2 + cabLen + .8, w, len - cabLen - .8, .8); c.fillStyle = trailer; c.fill();
-  modelRect(c, -w / 2 + .5, -len / 2 + cabLen + 1.6, w - 1, .5, '#00000026');
-  modelRect(c, -w / 2 + .5, len / 2 - 1.4, w - 1, .5, '#00000026');
-  roundRect(c, -w * .46, -len / 2, w * .92, cabLen, 1.1); c.fillStyle = cab; c.fill();
-  modelRect(c, -w * .36, -len / 2 + .9, w * .72, 1.3, '#263e46');
+  const [lx, ly] = pts.at(-1); if (ly >= y0 && ly <= y1) out.push([lx, ly]);
+  return out;
+}
+const KF_ALBERT = [[1512, -262], [2400, -255], [3200, -251], [4000, -249], [4800, -249], [5300, -251], [5520, -245], [5680, -220], [5800, -178], [5890, -128], [5960, -96]];
+const KF_FEHERKOZ = [[5960, -96], [6060, -80], [6300, -74], [6626, -68]];
+const KF_PONGRACZ = [[1522, -420], [1514, -262], [1506, -112], [1497, 0], [1490, 165], [1488, 240], [1480, 560]];
+const KF_CSILLA = [[0, -172], [700, -169], [1507, -162]];
+const KF_KOLOZS = [[1489, 242], [2400, 244], [3400, 242], [4300, 242], [5200, 246], [5700, 252], [5880, 258]];
+const KF_HOROG = [[0, 306], [800, 298], [1487, 288]];
+const KF_KORCSOMA = [[5470, 560], [5600, 430], [5740, 330], [5880, 258]];
+const KF_DREHER = [[5880, 258], [6150, 264], [6400, 280], [6540, 302], [6650, 362], [6760, 452], [6850, 560]];
+const KF_FEHERUT = [[6646, -420], [6637, -200], [6627, -68], [6619, 60], [6611, 190], [6597, 240], [6568, 282], [6540, 302]];
+const KF_ALBKOZ = [[5800, -178], [5772, -300], [5762, -420]];
+const KF_FBR = { y0: -26, y1: 176 };
+const KF_SOUTH_X = [2250, 2700, 3150, 3520, 3900, 4400, 4850, 5250];
+const KF_KADA = [[1484, 420], [3000, 418], [4500, 420], [5610, 420]];
+const KR = { blv: 26, tram: 34, st2: 16, st: 11, sv: 7 };
+const modelRoads = [];
+const kfRoad = (kind, pts) => modelRoads.push({ kind, pts, l: Math.min(...pts.map(p => p[0])) - 30, r: Math.max(...pts.map(p => p[0])) + 30, t: Math.min(...pts.map(p => p[1])) - 30, b: Math.max(...pts.map(p => p[1])) + 30 });
+kfRoad('blv', KF_ALBERT); kfRoad('st', KF_FEHERKOZ); kfRoad('blv', KF_PONGRACZ); kfRoad('st', KF_CSILLA); kfRoad('st2', KF_KOLOZS);
+kfRoad('st', KF_HOROG); kfRoad('tram', KF_KORCSOMA); kfRoad('tram', KF_DREHER); kfRoad('blv', KF_FEHERUT); kfRoad('st', KF_ALBKOZ);
+for (const x of KF_SOUTH_X) kfRoad('st', [[x, 248], [x + 6, 560]]);
+kfRoad('st', KF_KADA); kfRoad('st', [[700, 300], [706, 560]]); kfRoad('st', [[500, -170], [494, -420]]); kfRoad('st', [[1040, -166], [1036, -420]]);
+kfRoad('sv', [[3205, -258], [3205, -300], [3300, -300]]); kfRoad('sv', [[3965, -255], [3965, -300]]);
+kfRoad('sv', [[3940, -242], [3940, -205]]); kfRoad('sv', [[4480, -244], [4480, -200]]);
+kfRoad('sv', [[1100, 296], [1100, 200], [1300, 196]]); kfRoad('sv', [[6260, -72], [6262, -110]]);
+function kfRoadDist(x, y) { let m = 1e9; for (const rd of modelRoads) { if (x < rd.l || x > rd.r || y < rd.t || y > rd.b) continue; m = Math.min(m, modelDistance(x, y, rd.pts) - KR[rd.kind] / 2); } return m; }
+const KF_TRACK_BOX = EDGES.map(e => { const xs = e.pts.map(p => p[0]), ys = e.pts.map(p => p[1]); return { pts: e.pts, l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) }; });
+const KF_SIDINGS = [
+  [[4140, 170], [4900, 170]],
+  [[6640, 150], [6760, 182], [6900, 232], [7010, 300], [7090, 400], [7130, 560]],
+  [[6900, 232], [6990, 250], [7120, 290], [7300, 330]],
+];
+function kfNearTrack(x, y, m) {
+  for (const b of KF_TRACK_BOX) if (x > b.l - m && x < b.r + m && y > b.t - m && y < b.b + m && modelDistance(x, y, b.pts) < m) return true;
+  return KF_SIDINGS.some(p => modelDistance(x, y, p) < m * .6);
+}
+const KF_CAR_COLS = ['#9d493b', '#d1c6a3', '#486887', '#bcc1af', '#e9e7e0', '#c9a23a', '#3c4648', '#f2f1ec', '#7b2f2a', '#2d2f33', '#8e9497', '#55606a', '#a0302a', '#2f4f73'];
+function kfTraffic(path, lanes, seed, rate, opts = {}) {
+  let s = seed; const r = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const total = kfLen(path), segs = []; let acc = 0;
+  for (let i = 1; i < path.length; i++) { const d = Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); segs.push([path[i - 1], path[i], d, acc]); acc += d; }
+  const xs = path.map(p => p[0]), ys = path.map(p => p[1]);
+  const L = lanes.map(([off, down, kind]) => {
+    const loop = total + 200 + r() * 260, list = []; let pos = r() * 140;
+    while (pos < loop - 80) {
+      let v;
+      if (kind === 'tram') v = { tram: true, len: 54, col: '#f2c230' };
+      else {
+        const k = r(), bus = opts.bus || .04, truck = opts.truck || .05;
+        v = k < bus ? { bus: true, len: 18, col: '#2a62a8' } :
+          k < bus + truck ? { truck: true, len: 16 + r() * 8, col: ['#d8d4c4', '#b9c2c4', '#e9e6da', '#3f5f7a', '#8c3b30'][Math.floor(r() * 5)], cab: ['#b33a2a', '#2f5f8f', '#e4e0d2', '#3c4648'][Math.floor(r() * 4)] } :
+          { len: 9.6 + r() * 2.4, col: KF_CAR_COLS[Math.floor(r() * KF_CAR_COLS.length)] };
+      }
+      list.push({ pos, ...v });
+      pos += v.len + (kind === 'tram' ? 900 + r() * 900 : (22 + r() * 190) / rate);
+    }
+    return { off, down, v: kind === 'tram' ? 9 : kind === 'slow' ? 8 : 13, loop, list };
+  });
+  return { segs, total, lanes: L, box: [Math.min(...xs) - 30, Math.min(...ys) - 30, Math.max(...xs) + 30, Math.max(...ys) + 30], skip: opts.skip };
+}
+const KF_BLV = [[9.5, true], [4, true], [-9.5, false], [-4, false]];
+const KF_TRAM = [[13.5, true], [8.5, true], [-13.5, false], [-8.5, false], [2.6, true, 'tram'], [-2.6, false, 'tram']];
+const KF_ST = [[3, true, 'slow'], [-3, false, 'slow']];
+const KF_FEHER_TRAFFIC = kfTraffic(KF_FEHERUT, KF_BLV, 6411, .8, { truck: .14, bus: .05, skip: (x, y) => y > KF_FBR.y0 && y < KF_FBR.y1 });
+const KF_TRAFFIC = [
+  kfTraffic(KF_ALBERT, KF_BLV, 4711, .9, { truck: .1, bus: .05 }),
+  kfTraffic(KF_PONGRACZ, KF_BLV, 5123, 1, { bus: .06, truck: .06, skip: (x, y) => KF_PDECK.some(([a, b]) => y > a - 3 && y < b + 3) }),
+  kfTraffic(KF_KOLOZS, [[3.6, true], [-3.6, false]], 6217, .45, { bus: .08 }),
+  kfTraffic(KF_KORCSOMA, KF_TRAM, 7311, 1, { bus: .05 }),
+  kfTraffic(KF_DREHER, KF_TRAM, 8423, .9, { bus: .04, truck: .1 }),
+  kfTraffic(KF_FEHERKOZ, KF_ST, 9533, .5, { truck: .25 }),
+  kfTraffic(KF_CSILLA, KF_ST, 9811, .5, {}),
+  kfTraffic(KF_HOROG, KF_ST, 10627, .4, { truck: .15 }),
+  kfTraffic(KF_ALBKOZ, KF_ST, 11731, .5, {}),
+  kfTraffic(KF_KADA, KF_ST, 12841, .3, {}),
+  KF_FEHER_TRAFFIC,
+];
+function kfCar(c, x, y, a, col, len) {
+  const w = 4.6;
+  c.save(); c.translate(x, y); c.rotate(a);
+  modelRect(c, -w / 2 + 1, -len / 2 + 1.2, w, len, '#1e26217a');
+  roundRect(c, -w / 2, -len / 2, w, len, 1.4); c.fillStyle = col; c.fill();
+  modelRect(c, -w / 2 + .6, -len * .22, w - 1.2, len * .26, '#26343c');
+  modelRect(c, -w / 2 + .7, len * .14, w - 1.4, len * .14, '#3a4a52');
+  modelRect(c, -w / 2 + .9, -len * .02, w - 1.8, len * .14, '#ffffff2a');
   c.restore();
 }
-function drawM0Traffic(c) {
-  const seg = []; let total = 0;
-  for (let i = 1; i < modelM0.length; i++) {
-    const [x0, y0] = modelM0[i - 1], [x1, y1] = modelM0[i], d = Math.hypot(x1 - x0, y1 - y0);
-    seg.push([x0, y0, x1, y1, d, total]); total += d;
-  }
-  for (const lane of M0_TRAFFIC) {
-    const down = lane.side < 0;
-    for (const v of lane.list) {
-      const along = (((v.pos * 2.8 + now * lane.v) % (lane.loop * 2.8)) + lane.loop * 2.8) % (lane.loop * 2.8) - 40;
-      if (along < -20 || along > total + 20) continue;
-      const m = down ? along : total - along;
-      const g = seg.find(g => m <= g[5] + g[4]) || seg[seg.length - 1];
-      const t = (m - g[5]) / g[4];
-      const off = lane.off * 0.3, x = g[0] + (g[2] - g[0]) * t - (g[3] - g[1]) / g[4] * off, y = g[1] + (g[3] - g[1]) * t + (g[2] - g[0]) / g[4] * off;
-      const angle = Math.atan2(g[3] - g[1], g[2] - g[0]) - Math.PI / 2 + (down ? Math.PI : 0);
-      if (v.truck) modelTruck(c, x, y, angle, v.col, v.cab, v.len);
-      else modelCar(c, x, y, angle, v.col, 4.8, v.len);
-    }
-  }
+function kfTruck(c, x, y, a, body, cab, len) {
+  const w = 5.2, cl = 4.6;
+  c.save(); c.translate(x, y); c.rotate(a);
+  modelRect(c, -w / 2 + 1.2, -len / 2 + 1.4, w, len, '#1e26217a');
+  roundRect(c, -w / 2, -len / 2 + cl + .7, w, len - cl - .7, .7); c.fillStyle = body; c.fill();
+  modelRect(c, -w / 2 + .5, -len / 2 + cl + 1.4, w - 1, .5, '#00000026');
+  roundRect(c, -w * .46, -len / 2, w * .92, cl, 1.1); c.fillStyle = cab; c.fill();
+  modelRect(c, -w * .36, -len / 2 + .8, w * .72, 1.2, '#263e46');
+  c.restore();
 }
-const ROAD_W = [7, 9, 15];
-const RAIL_BOX = EDGES.map(e => {
-  const xs = e.pts.map(p => p[0]), ys = e.pts.map(p => p[1]);
-  return { pts: e.pts, l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) };
-});
-const DECOR_RAILS = [];
-function nearRail(x, y, m) {
-  for (const b of RAIL_BOX) if (x > b.l - m && x < b.r + m && y > b.t - m && y < b.b + m && modelDistance(x, y, b.pts) < m) return true;
-  return DECOR_RAILS.some(p => modelDistance(x, y, p) < m);
+function kfBus(c, x, y, a, col, len) {
+  const w = 5;
+  c.save(); c.translate(x, y); c.rotate(a);
+  modelRect(c, -w / 2 + 1.2, -len / 2 + 1.4, w, len, '#1e26217a');
+  roundRect(c, -w / 2, -len / 2, w, len, 1); c.fillStyle = col; c.fill();
+  modelRect(c, -w / 2 + .6, -len / 2 + 1.6, w - 1.2, len - 3.2, '#d9dfe2');
+  for (let k = -len / 2 + 3.5; k < len / 2 - 3; k += 3.4) modelRect(c, -1.3, k, 2.6, 1.4, '#8f9aa0');
+  modelRect(c, -w * .38, -len / 2 + .4, w * .76, 1.2, '#263e46');
+  c.restore();
 }
-function roadOf([type, pts]) { return { type, pts, left: Math.min(...pts.map(p => p[0])), right: Math.max(...pts.map(p => p[0])) }; }
-const modelRoads = [
-  [2, [[0, -262], [800, -258], [1500, -250], [2400, -232], [3200, -218], [4000, -214], [4800, -220], [5600, -230], [6500, -246], [7300, -262]]],
-  [2, [[1520, modelTop], [1510, -250], [1500, 0], [1490, 236], [1480, modelBottom]]],
-  [1, [[800, 238], [1490, 236], [2500, 232], [3400, 232], [4200, 236], [5000, 240], [5700, 246]]],
-  [2, [[5250, modelBottom], [5520, 420], [5800, 300], [6100, 250], [6600, 238], [7300, 232]]],
-  [1, [[6600, 238], [6660, 400], [6700, modelBottom]]],
-  [1, [[6480, -246], [6520, -330], [6550, modelTop]]],
-  [1, [[2860, -226], [2860, -300], [2860, modelTop]]],
-  [1, [[4420, -216], [4420, -300], [4420, modelTop]]],
-  [1, [[5980, -236], [5990, -320], [6000, modelTop]]],
-  [1, [[0, 236], [400, 238], [800, 238]]],
-  [0, [[4060, -214], [4080, -180], [4140, -170], [4520, -170]]],
-].map(roadOf);
-(() => {
-  const rand = modelRandom(51177), add = pts => modelRoads.push(roadOf([1, pts]));
-  const split = pts => {
-    let cur = [];
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i], bad = nearRail(p[0], p[1], 34) || modelDistance(p[0], p[1], modelM0) < 30;
-      if (bad) { if (cur.length > 1) add(cur); cur = []; } else cur.push(p);
-    }
-    if (cur.length > 1) add(cur);
-  };
-  for (let y = 300; y < 560; y += 78) {
-    const pts = [];
-    for (let x = 0; x <= 5600; x += 40) pts.push([x, y + Math.sin(x / 420) * 5]);
-    split(pts);
+function kfTram(c, x, y, a, len) {
+  const w = 5.2, n = 4, sl = len / n;
+  c.save(); c.translate(x, y); c.rotate(a);
+  modelRect(c, -w / 2 + 1.2, -len / 2 + 1.4, w, len, '#1e26217a');
+  for (let i = 0; i < n; i++) {
+    const y0 = -len / 2 + i * sl;
+    roundRect(c, -w / 2, y0 + .3, w, sl - .6, i === 0 || i === n - 1 ? 1.6 : .5); c.fillStyle = '#f2c230'; c.fill();
+    modelRect(c, -w / 2 + .7, y0 + 1, w - 1.4, sl - 2, '#d9dcd6');
+    modelRect(c, -.4, y0 + 1, .8, sl - 2, '#9aa0a0');
   }
-  for (let x = 140; x < 5500; x += 150 + rand() * 40) {
-    const pts = [];
-    for (let y = 238; y <= 556; y += 30) pts.push([x + (y - 238) * 0.04, y]);
-    split(pts);
+  modelRect(c, -w * .38, -len / 2 + .4, w * .76, 1.2, '#263e46');
+  modelRect(c, -w * .38, len / 2 - 1.6, w * .76, 1.2, '#263e46');
+  c.restore();
+}
+const KF_VEH = new Map();
+function kfSprite(v) {
+  const key = `${v.tram ? 't' : v.truck ? 'k' + v.cab : v.bus ? 'b' : 'c'}${v.col}${Math.round(v.len)}`;
+  let sp = KF_VEH.get(key);
+  if (sp) return sp;
+  const S = 6, w = 9, h = Math.round(v.len) + 4, cv = document.createElement('canvas');
+  cv.width = w * S; cv.height = h * S;
+  const c = cv.getContext('2d'), len = Math.round(v.len);
+  c.scale(S, S); c.translate(w / 2 - .6, h / 2 - .7);
+  if (v.tram) kfTram(c, 0, 0, 0, len);
+  else if (v.truck) kfTruck(c, 0, 0, 0, v.col, v.cab, len);
+  else if (v.bus) kfBus(c, 0, 0, 0, v.col, len);
+  else kfCar(c, 0, 0, 0, v.col, len);
+  sp = { cv, w, h, dx: -w / 2 + .6, dy: -h / 2 + .7 };
+  KF_VEH.set(key, sp);
+  return sp;
+}
+function kfDrawTraffic(c, T, x0, y0, x1, y1, inside) {
+  const [bl, bt, br, bb] = T.box;
+  if (br < x0 || bl > x1 || bb < y0 || bt > y1) return;
+  const { segs, total } = T, M = c.getTransform(), z = M.a;
+  for (const lane of T.lanes) for (const v of lane.list) {
+    const along = (((v.pos + now * lane.v) % lane.loop) + lane.loop) % lane.loop - 40;
+    if (along < -30 || along > total + 30) continue;
+    const m = clamp(lane.down ? along : total - along, 0, total);
+    let g = segs[0]; for (const s of segs) { g = s; if (m <= s[3] + s[2]) break; }
+    const t = clamp((m - g[3]) / g[2], 0, 1), [ax, ay] = g[0], [bx, by] = g[1], nx = -(by - ay) / g[2], ny = (bx - ax) / g[2];
+    const x = ax + (bx - ax) * t + nx * lane.off, y = ay + (by - ay) * t + ny * lane.off;
+    if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+    if ((T.skip ? T.skip(x, y) : false) !== !!inside) continue;
+    const ang = Math.atan2(by - ay, bx - ax) + Math.PI / 2 + (lane.down ? 0 : Math.PI), co = Math.cos(ang) * z, si = Math.sin(ang) * z;
+    const sp = kfSprite(v);
+    c.setTransform(co, si, -si, co, M.e + x * z, M.f + y * z);
+    c.drawImage(sp.cv, sp.dx, sp.dy, sp.w, sp.h);
   }
-  for (let x = 6800; x < 7300; x += 160) { const pts = []; for (let y = 250; y <= 556; y += 30) pts.push([x, y]); split(pts); }
-})();
-const LANDUSE = [
-  ['#aaa797', [[1640, -290], [3380, -270], [3380, modelTop], [1640, modelTop]]],
-  ['#8f938c', [[4640, -280], [5960, -286], [5960, modelTop], [4640, modelTop]]],
-  ['#b4ad99', [[4060, -204], [4640, -206], [4640, -150], [4060, -150]]],
-  ['#9da08c', [[6060, -290], [7300, -300], [7300, modelTop], [6060, modelTop]]],
-  ['#9d9a8a', [[0, 236], [760, 236], [760, 420], [0, 420]]],
-];
-const HALLS = [
-  [1700, -412, 420, 112, '#c3c6c2'], [2180, -402, 300, 92, '#b4b8b6'], [2540, -414, 480, 118, '#cfd1cc'], [3060, -398, 280, 96, '#aab0b0'],
-  [1760, -286, 260, -1, null],
-  [6100, -392, 380, 90, '#8fb6cc'], [6560, -384, 300, 84, '#a7aba5'], [6940, -380, 300, 76, '#b1aea2'],
-  [60, 250, 300, 110, '#a4a69e'], [420, 262, 260, 86, '#b0aea4'],
-].filter(h => h[4]);
-const SPECIAL = [[3500, -210, 4720, -14], [1440, modelTop, 1560, modelBottom], [600, -226, 1380, -126], [4640, -412, 5960, -284]];
-const modelProps = (() => {
-  const rand = modelRandom(42150), houses = [], trees = [];
-  const clear = (x, y, m) => {
-    if (y < modelTop + 6 || y > modelBottom - 6 || x < 6 || x > MAPW - 6) return false;
-    if (nearRail(x, y, 26 + m)) return false;
-    if (modelDistance(x, y, modelM0) < 34 + m) return false;
-    if (SPECIAL.some(([l, t, r, b]) => x > l - m && x < r + m && y > t - m && y < b + m)) return false;
-    if (HALLS.some(([hx, hy, w, h]) => x > hx - m && x < hx + w + m && y > hy - m && y < hy + h + m)) return false;
-    return !modelRoads.some(({ type, left, right, pts }) => x >= left - 20 && x <= right + 20 && modelDistance(x, y, pts) < ROAD_W[type] / 2 + m);
-  };
-  const HOUSING = [
-    [800, 5300, 252, 556, .86], [5600, 7300, 262, 556, .8], [0, 760, 430, 556, .7], [6620, 7300, -236, -150, .45],
-  ];
-  for (const [l, r, a, b, density] of HOUSING) {
-    for (let gy = a + 14; gy < b - 6; gy += 40 + rand() * 9) for (let gx = l + 12 + rand() * 24; gx < r - 12; gx += 32 + rand() * 16) {
-      if (rand() > density) continue;
-      const x = gx + (rand() - .5) * 10, y = gy + (rand() - .5) * 18;
-      let w = 11 + rand() * 12, h = 15 + rand() * 11;
-      if (rand() > .72) [w, h] = [h, w];
-      if (!clear(x, y, Math.max(w, h) / 2 + 3)) continue;
-      houses.push({ x, y, w, h, angle: (rand() - .5) * .5, roof: Math.floor(rand() * modelRoofs.length), lot: 1 + rand() });
-      for (const dir of [-1, 1]) {
-        const tx = x + dir * (8 + rand() * 6), ty = y + 13 + rand() * 9;
-        if (clear(tx, ty, 4)) trees.push({ x: tx, y: ty, r: 3 + rand() * 4.5, kind: Math.floor(rand() * 4) });
-      }
-    }
-  }
-  const WOODS = [
-    [0, 7300, -232, -126, 1500], [0, 7300, -296, -270, 380], [800, 7300, 158, 226, 1100], [0, 2300, -78, 46, 420],
-    [0, 600, -230, -120, 120], [3380, 4640, -420, -300, 90], [5960, 6060, -420, -260, 40], [0, 800, 160, 226, 140],
-    [0, 1640, -420, -300, 160], [6060, 7300, -300, -240, 90],
-  ];
-  for (const [l, r, a, b, count] of WOODS) for (let j = 0; j < count; j++) {
-    const x = l + rand() * (r - l), y = a + rand() * (b - a), size = 3 + rand() * 8;
-    if (!clear(x, y, 4 + size / 2) || houses.some(p => Math.abs(x - p.x) < p.w / 2 + 3 && Math.abs(y - p.y) < p.h / 2 + 3)) continue;
-    trees.push({ x, y, r: size, kind: Math.floor(rand() * 5) });
-  }
-  for (const b of RAIL_BOX) {
-    if (b.r - b.l < 300) continue;
-    const pts = b.pts;
-    for (let i = 1; i < pts.length; i++) {
-      const [ax, ay] = pts[i - 1], [bx, by] = pts[i], len = Math.hypot(bx - ax, by - ay);
-      for (let d = rand() * 14; d < len; d += 9 + rand() * 13) {
-        const t = d / len, side = rand() < .5 ? -1 : 1, off = 30 + rand() * 16;
-        const x = ax + (bx - ax) * t - (by - ay) / len * off * side, y = ay + (by - ay) * t + (bx - ax) / len * off * side;
-        if (clear(x, y, 3)) trees.push({ x, y, r: 2.2 + rand() * 4.6, kind: rand() < .6 ? 2 : 0 });
-      }
-    }
-  }
-  const lamps = [];
-  for (const { type, pts } of modelRoads) {
-    if (type === 0) continue;
-    let acc = 30, side = 1;
-    for (let i = 1; i < pts.length; i++) {
-      const [ax, ay] = pts[i - 1], [bx, by] = pts[i], len = Math.hypot(bx - ax, by - ay);
-      for (; acc < len; acc += 64) {
-        const t = acc / len, x = ax + (bx - ax) * t, y = ay + (by - ay) * t, off = (ROAD_W[type] / 2 + 4) * side;
-        const lx = x - (by - ay) / len * off, ly = y + (bx - ax) / len * off;
-        side = -side;
-        if (ly < modelTop + 8 || ly > modelBottom - 8 || nearRail(lx, ly, 24)) continue;
-        if (houses.some(p => Math.abs(lx - p.x) < Math.max(p.w, p.h) / 2 + 5 && Math.abs(ly - p.y) < Math.max(p.w, p.h) / 2 + 5)) continue;
-        lamps.push([lx, ly]);
-      }
-      acc -= len;
-    }
-  }
-  return { houses, trees: trees.sort((a, b) => a.y - b.y), lamps };
-})();
-function modelHall(c, x, y, w, h, roof) {
-  modelRect(c, x + 7, y + 7, w, h, '#1d282352');
-  modelRect(c, x, y, w, h, shadeHex(roof, .78));
-  modelRect(c, x + 2, y + 2, w - 4, h - 4, roof);
-  const across = w > h;
+  c.setTransform(M);
+}
+function kfPaintRoad(c, rd) {
+  const w = KR[rd.kind], p = rd.pts;
+  strokePoly(c, p, '#3b4438', w + 5, null, 'round');
+  strokePoly(c, p, '#bdb9a6', w + 3, null, 'round');
+  strokePoly(c, p, rd.kind === 'sv' ? '#8a8f88' : '#5f6766', w, null, 'round');
+  if (rd.kind === 'blv') {
+    strokePoly(c, p, '#e9e5d0', .7); strokePoly(c, p, '#5f6766', .35);
+    for (const s of [-1, 1]) { strokePoly(c, kfSide(p, s * 6.8), '#e9e5d0aa', .5, [6, 7]); strokePoly(c, kfSide(p, s * 12), '#e9e5d0', .55); }
+  } else if (rd.kind === 'tram') {
+    strokePoly(c, p, '#7d7c70', 9);
+    for (const s of [-2.6, 2.6]) for (const q of [-.75, .75]) strokePoly(c, kfSide(p, s + q), '#3b3e3c', .45);
+    for (const s of [-1, 1]) { strokePoly(c, kfSide(p, s * 11), '#e9e5d0aa', .5, [6, 7]); strokePoly(c, kfSide(p, s * 15.6), '#e9e5d0', .55); }
+  } else if (rd.kind === 'st2') { strokePoly(c, p, '#e9e5d0aa', .5, [6, 6]); for (const s of [-1, 1]) strokePoly(c, kfSide(p, s * 7.2), '#e9e5d0', .45); }
+  else if (rd.kind === 'st') strokePoly(c, p, '#e9e5d088', .45, [5, 6]);
+}
+function kfZebra(c, x, y, w, h, vertical) {
+  for (let k = 0; k < (vertical ? h : w); k += 2.4) vertical ? modelRect(c, x, y + k, w, 1.3, '#ecebe0') : modelRect(c, x + k, y, 1.3, h, '#ecebe0');
+}
+const kfHash = (x, y) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+function kfNoise(x, y, s) { const gx = Math.floor(x / s), gy = Math.floor(y / s), fx = x / s - gx, fy = y / s - gy, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy); const a = kfHash(gx, gy), b = kfHash(gx + 1, gy), c = kfHash(gx, gy + 1), d = kfHash(gx + 1, gy + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }
+function kfInPoly(x, y, P) { let r = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) r = !r; } return r; }
+function kfTree(c, x, y, r, kind) { const d = 2.6 * r; modelOval(c, x + d * .2, y + d * .08, d * .34, d * .17, '#1d281f55', -.35); c.drawImage(modelTreeSprites[kind], x - d * .43, y - d * .55, d, d); }
+function kfGable(c, x, y, w, h, col, along = w > h, wall) {
+  modelRect(c, x + 4, y + 5, w, h, '#1d28234d');
+  if (wall) modelRect(c, x, y + h - 1, w, 5, wall);
+  modelRect(c, x, y, w, h, shadeHex(col, .74));
+  if (along) { modelRect(c, x + 1, y + 1, w - 2, h / 2 - 1, shadeHex(col, 1.12)); modelRect(c, x + 1, y + h / 2, w - 2, h / 2 - 1, col); strokePoly(c, [[x + 1, y + h / 2], [x + w - 1, y + h / 2]], shadeHex(col, .62), .8); }
+  else { modelRect(c, x + 1, y + 1, w / 2 - 1, h - 2, shadeHex(col, 1.12)); modelRect(c, x + w / 2, y + 1, w / 2 - 1, h - 2, col); strokePoly(c, [[x + w / 2, y + 1], [x + w / 2, y + h - 1]], shadeHex(col, .62), .8); }
+}
+function kfHip(c, x, y, w, h, col, wall) {
+  modelRect(c, x + 4, y + 5, w, h, '#1d28234d');
+  if (wall) { modelRect(c, x + 1, y + h - 1, w - 2, 6, wall); for (let wx = x + 5; wx < x + w - 4; wx += 8) modelRect(c, wx, y + h + 1, 2.4, 2.6, '#3d3a34'); }
+  const d = Math.min(w, h) / 2;
+  modelRect(c, x, y, w, h, col);
+  modelPoly(c, [[x, y], [x + w, y], [x + w - d, y + d], [x + d, y + d]], shadeHex(col, 1.15));
+  modelPoly(c, [[x, y + h], [x + w, y + h], [x + w - d, y + h - d], [x + d, y + h - d]], shadeHex(col, .88));
+  modelPoly(c, [[x, y], [x + d, y + d], [x + d, y + h - d], [x, y + h]], shadeHex(col, 1.02));
+  modelPoly(c, [[x + w, y], [x + w - d, y + d], [x + w - d, y + h - d], [x + w, y + h]], shadeHex(col, .8));
+  strokePoly(c, [[x + d, y + h / 2], [x + w - d, y + h / 2]], shadeHex(col, .6), .7);
+  c.strokeStyle = shadeHex(col, .55); c.lineWidth = .6; c.strokeRect(x, y, w, h);
+}
+function kfFlat(c, x, y, w, h, col, seed = 1, shadow = 6) {
+  modelRect(c, x + shadow * .7, y + shadow, w, h, '#1d282352');
+  modelRect(c, x, y, w, h, shadeHex(col, .78));
+  modelRect(c, x + 1.6, y + 1.6, w - 3.2, h - 3.2, col);
+  const rand = modelRandom(seed);
+  for (let i = 0; i < Math.floor(w * h / 2600); i++) { const hx = x + 6 + rand() * (w - 18), hy = y + 6 + rand() * (h - 16); modelRect(c, hx + 1.2, hy + 1.2, 7, 5, '#2e353255'); modelRect(c, hx, hy, 7, 5, '#c8cac3'); modelRect(c, hx + 1.5, hy + 1.2, 4, 2.4, '#8b918e'); }
+}
+function kfHall(c, x, y, w, h, col, seed = 3) {
+  modelRect(c, x + 7, y + 8, w, h, '#1d282352');
+  modelRect(c, x, y, w, h, shadeHex(col, .76));
+  modelRect(c, x + 2, y + 2, w - 4, h - 4, col);
   c.save(); c.beginPath(); c.rect(x + 2, y + 2, w - 4, h - 4); c.clip();
-  if (across) for (let xx = x + 14; xx < x + w - 6; xx += 22) { modelRect(c, xx, y + 6, 5, h - 12, '#d7dcd8b0'); modelRect(c, xx + 5, y + 6, 1.3, h - 12, '#5b62628c'); }
-  else for (let yy = y + 14; yy < y + h - 6; yy += 22) { modelRect(c, x + 6, yy, w - 12, 5, '#d7dcd8b0'); modelRect(c, x + 6, yy + 5, w - 12, 1.3, '#5b62628c'); }
-  for (let i = 0; i < Math.floor(w * h / 9000); i++) {
-    const hx = x + 10 + ((i * 97) % Math.max(1, w - 30)), hy = y + 10 + ((i * 61) % Math.max(1, h - 30));
-    modelRect(c, hx + 1.5, hy + 1.5, 9, 7, '#2e353259'); modelRect(c, hx, hy, 9, 7, '#c4c6bf'); modelRect(c, hx + 2, hy + 2, 5, 3, '#8b918e');
-  }
+  if (w > h) for (let xx = x + 14; xx < x + w - 6; xx += 24) { modelRect(c, xx, y + 6, 5, h - 12, '#dfe6e6b8'); modelRect(c, xx + 5, y + 6, 1.2, h - 12, '#5b626288'); }
+  else for (let yy = y + 14; yy < y + h - 6; yy += 24) { modelRect(c, x + 6, yy, w - 12, 5, '#dfe6e6b8'); modelRect(c, x + 6, yy + 5, w - 12, 1.2, '#5b626288'); }
+  const rand = modelRandom(seed);
+  for (let i = 0; i < Math.floor(w * h / 7000); i++) { const hx = x + 8 + rand() * (w - 24), hy = y + 8 + rand() * (h - 20); modelRect(c, hx + 1.4, hy + 1.4, 8, 6, '#2e353255'); modelRect(c, hx, hy, 8, 6, '#c4c6bf'); }
   c.restore();
   c.strokeStyle = '#3a40407a'; c.lineWidth = .8; c.strokeRect(x + .5, y + .5, w - 1, h - 1);
 }
-function modelDecorRails(c, pts) {
-  strokePoly(c, pts, '#7f7867', 13, null, 'round');
-  strokePoly(c, pts, '#a09883', 10, null, 'round');
-  strokePoly(c, pts, '#5c5244', 9, [1.8, 4.2]);
-  for (const side of [-1, 1]) strokePoly(c, pts.map(([x, y]) => [x, y + side * 2.1]), '#4a4d49', 1.3);
+const KF_BLOCK_ROOFS = ['#b8653f', '#c4734c', '#a95a3c', '#bd7a52', '#9f5d45', '#c98a5f', '#8f8a82', '#a1764f'];
+function kfBlock(c, x, y, w, h, seed) {
+  const rand = modelRandom(seed), d = Math.min(20, Math.min(w, h) * .32);
+  modelRect(c, x + 6, y + 8, w, h, '#1d282352');
+  const parts = []; let xx = x;
+  while (xx < x + w - 4) { const pw = Math.min(x + w - xx, 26 + rand() * 40); parts.push([xx, pw, KF_BLOCK_ROOFS[Math.floor(rand() * KF_BLOCK_ROOFS.length)], rand()]); xx += pw; }
+  for (const [px, pw, col, k] of parts) for (const [ty, top] of [[y, true], [y + h - d, false]]) {
+    modelRect(c, px + .5, ty + .5, pw - 1, d / 2, shadeHex(col, top ? 1.1 : .92));
+    modelRect(c, px + .5, ty + d / 2, pw - 1, d / 2 - .5, shadeHex(col, top ? .86 : 1.04));
+    if (k > .5) for (let wx = px + 5; wx < px + pw - 5; wx += 9) modelRect(c, wx, ty + (top ? 2 : d - 4.5), 3, 2.3, '#4a3a30');
+  }
+  const sc = KF_BLOCK_ROOFS[Math.floor(rand() * 6)];
+  for (const sx of [x, x + w - d]) { modelRect(c, sx + .5, y + d, d / 2, h - 2 * d, shadeHex(sc, sx === x ? 1.08 : .9)); modelRect(c, sx + d / 2, y + d, d / 2 - .5, h - 2 * d, shadeHex(sc, sx === x ? .88 : 1.04)); }
+  modelRect(c, x + d, y + d, w - 2 * d, h - 2 * d, '#6d7058');
+  modelRect(c, x + d, y + d, w - 2 * d, 3, '#2c2c2690');
+  if (w - 2 * d > 20 && h - 2 * d > 20 && rand() < .7) kfTree(c, x + w / 2, y + h / 2 + 2, Math.min(9, (w - 2 * d) * .25), Math.floor(rand() * 5));
 }
-const PLATFORMS = [
-  [4250, 4720, -85.5, 11], [3540, 3990, -45.6, 8], [3560, 3970, -29.4, 8],
-];
-function modelPlatform(c, l, r, y, w) {
+function kfParking(c, x, y, w, h, seed, fill = .55, rows = 22) {
+  modelRect(c, x, y, w, h, '#7d817d');
+  const rand = modelRandom(seed);
+  for (let yy = y + 3; yy + 10 < y + h; yy += rows) for (let xx = x + 3; xx < x + w - 5; xx += 6.4) {
+    strokePoly(c, [[xx, yy], [xx, yy + 10]], '#e6e2cf90', .5);
+    if (rand() < fill) kfCar(c, xx + 3.2, yy + 5, 0, KF_CAR_COLS[Math.floor(rand() * KF_CAR_COLS.length)], 8.6 + rand() * 1.4);
+  }
+}
+function kfStacks(c, x, y, w, h, seed, col = '#c9c6bb') {
+  const rand = modelRandom(seed);
+  modelRect(c, x, y, w, h, '#a69d86');
+  for (let yy = y + 4; yy + 10 < y + h; yy += 17) for (let xx = x + 4; xx + 12 < x + w; xx += 16 + rand() * 6) {
+    if (rand() < .2) continue;
+    const ww = 11 + rand() * 4, hh = 9;
+    modelRect(c, xx + 2.5, yy + 3, ww, hh, '#2a302855');
+    modelRect(c, xx, yy, ww, hh, shadeHex(col, .9 + rand() * .2));
+    for (let k = 1; k < 4; k++) modelRect(c, xx, yy + k * hh / 4, ww, .5, '#6e6a5f90');
+  }
+}
+function kfContainers(c, x, y, w, h, seed) {
+  const rand = modelRandom(seed), cols = ['#d4692f', '#e07a36', '#c75a28', '#3a6f9a', '#9aa2a4'];
+  for (let yy = y; yy + 9 < y + h; yy += 13) for (let xx = x; xx + 22 < x + w; xx += 26) {
+    if (rand() < .3) continue;
+    const col = cols[rand() < .75 ? Math.floor(rand() * 3) : 3 + Math.floor(rand() * 2)];
+    modelRect(c, xx + 2, yy + 2.5, 22, 8, '#2a302860');
+    modelRect(c, xx, yy, 22, 8, col);
+    for (let k = 2; k < 22; k += 2.2) modelRect(c, xx + k, yy + .6, .5, 6.8, shadeHex(col, .75));
+  }
+}
+function kfScrap(c, x0, y0, x1, y1, test) {
+  const r = modelRandom(9100);
+  for (let i = 0; i < 360; i++) {
+    const x = x0 + r() * (x1 - x0), y = y0 + r() * (y1 - y0);
+    if (test && !test(x, y)) continue;
+    const s = 6 + r() * 16, col = ['#7b7d7a', '#8e6a52', '#5c5f60', '#a08068', '#9fa4a6', '#6f4a38'][Math.floor(r() * 6)];
+    modelOval(c, x + s * .25, y + s * .2, s, s * .7, '#2a2a2455');
+    for (let k = 0; k < 9; k++) modelOval(c, x + (r() - .5) * s, y + (r() - .5) * s * .6, s * (.2 + r() * .3), s * (.15 + r() * .2), shadeHex(col, .75 + r() * .5), r() * 3);
+  }
+}
+function kfGreenhouse(c, x, y, w, h, worn) {
+  modelRect(c, x + 3, y + 4, w, h, '#1d282344');
+  modelRect(c, x, y, w, h, worn ? '#8d7864' : '#b7c9c8');
+  const n = Math.max(2, Math.round(w / 14));
+  for (let i = 0; i < n; i++) { const xx = x + i * w / n; modelRect(c, xx, y, w / n * .5, h, worn ? '#9c8670' : '#d2e0de'); strokePoly(c, [[xx, y], [xx, y + h]], worn ? '#5d4c3e' : '#8ea3a2', .7); }
+  for (let yy = y + 6; yy < y + h; yy += 6) strokePoly(c, [[x, yy], [x + w, yy]], worn ? '#6e5a4a88' : '#9eb4b388', .35);
+  c.strokeStyle = worn ? '#4d3e32' : '#7f9493'; c.lineWidth = .7; c.strokeRect(x, y, w, h);
+}
+function kfDecorRails(c, pts) {
+  strokePoly(c, pts, '#7f7867', 12, null, 'round');
+  strokePoly(c, pts, '#9a917c', 9.4, null, 'round');
+  strokePoly(c, pts, '#5c5244', 8.4, [1.8, 4.2]);
+  for (const side of [-1, 1]) { const p = kfSide(pts, side * 2.05); strokePoly(c, p, '#3e423f', 1.3); strokePoly(c, p.map(([x, y]) => [x, y - .25]), '#9c9888', .5); }
+}
+function kfWagons(c, pts, from, to, seed) {
+  const rand = modelRandom(seed), [[ax, ay], [bx, by]] = pts, len = Math.hypot(bx - ax, by - ay);
+  let d = from;
+  while (d < to) {
+    const n = 3 + Math.floor(rand() * 6);
+    for (let k = 0; k < n && d + 22 < to; k++, d += 23) {
+      const x = ax + (bx - ax) * d / len, y = ay + (by - ay) * d / len, col = ['#7e3b2c', '#8a4632', '#6d3528', '#94573b', '#5b5550'][Math.floor(rand() * 5)];
+      modelRect(c, x + 1.5, y - 2, 21.6, 6, '#20282280');
+      modelRect(c, x, y - 3.4, 21.6, 6.8, col);
+      for (let q = 2; q < 21; q += 3.2) modelRect(c, x + q, y - 3.4, .6, 6.8, shadeHex(col, .72));
+      modelRect(c, x + .6, y - 3, 20.4, 1, shadeHex(col, 1.25));
+    }
+    d += 30 + rand() * 120;
+  }
+}
+const PLATFORMS = [[4250, 4720, -85.5, 11], [3540, 3990, -45.6, 8], [3560, 3970, -29.4, 8]];
+function kfPlatform(c, l, r, y, w, shelters) {
   modelRect(c, l - 1, y - w / 2 - 1, r - l + 2, w + 2, '#4b5047');
-  modelRect(c, l, y - w / 2, r - l, w, '#c9c5b2');
-  modelRect(c, l, y - w / 2, r - l, .9, '#f2e7b6');
-  modelRect(c, l, y + w / 2 - .9, r - l, .9, '#f2e7b6');
-  const cl = l + (r - l) * .3, cr = r - (r - l) * .34;
-  modelRect(c, cl + 2, y - w * .3 + 1.6, cr - cl, w * .6, '#2a312b47');
-  modelRect(c, cl, y - w * .3, cr - cl, w * .6, '#8a6f5a');
-  modelRect(c, cl, y - w * .3, cr - cl, w * .2, '#a98b72');
-  for (let x = cl + 6; x < cr - 2; x += 18) modelRect(c, x, y - w * .3, .9, w * .6, '#5f4a3c');
-  for (let x = l + 16; x < r - 8; x += 40) { modelRect(c, x, y - .6, 2.4, 1.2, '#59605a'); }
+  modelRect(c, l, y - w / 2, r - l, w, '#cfc4ae');
+  modelRect(c, l, y - w / 2, r - l, .9, '#f2e7b6'); modelRect(c, l, y + w / 2 - .9, r - l, .9, '#f2e7b6');
+  for (let x = l + 12; x < r - 8; x += 34) modelRect(c, x, y - .5, 1.6, 1, '#7d7a6c');
+  for (const [a, b] of shelters) { modelRect(c, a + 2, y - w * .36 + 2, b - a, w * .72, '#2a312b55'); modelRect(c, a, y - w * .36, b - a, w * .72, '#6f7a80'); modelRect(c, a, y - w * .36, b - a, w * .26, '#8e989c'); strokePoly(c, [[a, y], [b, y]], '#4c5458', .5); }
 }
-function modelStation(c) {
-  modelRect(c, 4136, -198, 300, 46, '#2a3029');
-  modelRect(c, 4140, -196, 292, 40, '#e0d6bf');
-  modelPoly(c, [[4140, -196], [4432, -196], [4420, -176], [4152, -176]], '#a1553a');
-  modelPoly(c, [[4152, -176], [4420, -176], [4432, -156], [4140, -156]], '#8c4630');
-  strokePoly(c, [[4146, -176], [4426, -176]], '#6e3524', 1.4);
-  modelRect(c, 4448, -186, 90, 30, '#38413c'); modelRect(c, 4450, -184, 86, 26, '#c2b8a2');
-  modelPoly(c, [[4450, -184], [4536, -184], [4536, -171], [4450, -171]], '#9c5a40');
-  modelRect(c, 4030, -186, 80, 28, '#38413c'); modelRect(c, 4032, -184, 76, 24, '#cfc8b4');
-  modelRect(c, 4300, -150, 26, 66, '#55605c'); modelRect(c, 4303, -148, 20, 62, '#8e9893');
-  const rand = modelRandom(7123);
-  for (let x = 4090; x < 4130; x += 9) if (rand() < .7) modelCar(c, x, -168, 0, ['#b33a2a', '#d8cfae', '#4f6f8f', '#e9e7df'][Math.floor(rand() * 4)], 4.2, 8.6);
+function kfStation(c) {
+  modelRect(c, 3930, -232, 540, 15, '#8a8d86');
+  modelRect(c, 3930, -217, 540, 12, '#93a06c');
+  modelPoly(c, [[3940, -205], [4460, -205], [4460, -112], [3940, -112]], '#bcb6a3');
+  modelRect(c, 3992, -205, 16, 93, '#c9c3b0');
+  for (let x = 3944; x < 4460; x += 22) kfTree(c, x + 6, -210, 5.5, 2);
+  for (let x = 3936; x < 4460; x += 7) { strokePoly(c, [[x, -229], [x + 3, -218]], '#e6e2cf88', .45); if (modelRandom(x)() < .45) kfCar(c, x + 2.5, -223, .25, KF_CAR_COLS[Math.floor(modelRandom(x * 3)() * 14)], 8.4); }
+  modelRect(c, 4480, -192, 80, 58, '#8c9a6a');
+  for (let x = 4484; x < 4556; x += 9) strokePoly(c, [[x, -190], [x, -136]], '#6e7a50', .6);
+  for (let y = -188; y < -136; y += 9) strokePoly(c, [[4482, y], [4558, y]], '#6e7a50', .6);
+  kfHip(c, 4160, -192, 158, 50, '#8a4636', '#d8cdb4');
+  modelRect(c, 4175, -137, 128, 4, '#5a4436');
+  kfGable(c, 4334, -180, 54, 30, '#9a5a45', true, '#e2ddd0');
+  kfFlat(c, 4404, -194, 30, 24, '#dcdad2', 2, 4);
+  kfGable(c, 4036, -186, 64, 40, '#8f4c3a', true, '#d6ccb3');
+  kfGable(c, 4000, -170, 26, 22, '#a45c46', true, '#dcd2be');
+  modelRect(c, 3950, -204, 46, 16, '#c9b48e'); for (let x = 3952; x < 3994; x += 4) modelRect(c, x, -204, .6, 16, '#9e8a68');
+  modelRect(c, 4082, -146, 48, 14, '#c9b48e'); for (let x = 4084; x < 4128; x += 4) modelRect(c, x, -146, .6, 14, '#9e8a68');
+  for (const [x, y] of [[4130, -170], [4150, -150], [4325, -140], [4392, -150], [4000, -132]]) kfTree(c, x, y, 7, 2);
+  kfFlat(c, 3040, -160, 34, 26, '#d0cfc8', 7, 5); modelRect(c, 3040, -136, 34, 5, '#c9c0a6');
+  for (let x = 3044; x < 3072; x += 7) modelRect(c, x, -133, 2.4, 2.4, '#3d3a34');
+  kfGable(c, 3010, -146, 22, 16, '#8f4c3a', true);
+  for (const x of [4760, 2820]) { modelRect(c, x, -170, 36, 30, '#9b9888'); for (let k = 0; k < 4; k++) strokePoly(c, [[x + 4 + k * 9, -168], [x + 4 + k * 9, -142]], '#4f504b', .7); strokePoly(c, [[x, -156], [x + 36, -156]], '#4f504b', .7); }
 }
-function modelGreenhouses(c) {
-  const rand = modelRandom(3371);
-  for (let x = 620; x < 1360; x += 92) for (let y = -214; y < -140; y += 40) {
-    if (rand() < .18) continue;
-    const w = 76 + rand() * 8, h = 30;
-    modelRect(c, x + 4, y + 4, w, h, '#1d282340');
-    modelRect(c, x, y, w, h, '#b9cbc6');
-    for (let xx = x + 4; xx < x + w - 2; xx += 7) modelRect(c, xx, y + 1, 1, h - 2, '#e8f1ee');
-    modelRect(c, x, y + h / 2 - .6, w, 1.2, '#8a9a96');
+function kfHungexpo(c) {
+  modelPoly(c, [[1560, -420], [5500, -420], [5500, -278], [1560, -278]], '#b0ad9e');
+  kfHall(c, 1700, -414, 520, 112, '#c9ccc8', 11);
+  kfHall(c, 2250, -406, 330, 100, '#bfc3c0', 12);
+  kfHall(c, 2610, -414, 240, 118, '#cfd1cc', 13);
+  modelRect(c, 2880, -404, 280, 92, '#3a3f44'); modelRect(c, 2884, -400, 272, 84, '#7695ad');
+  for (let x = 2890; x < 3150; x += 12) modelRect(c, x, -398, 6, 80, '#93b1c6');
+  modelRect(c, 2880, -318, 280, 8, '#c7682f'); modelRect(c, 2880, -310, 280, 3, '#e0dacb');
+  modelRect(c, 2900, -306, 240, 22, '#d2cbbb'); for (let x = 2904; x < 3136; x += 10) modelRect(c, x, -302, 6, 14, '#c3bba8');
+  kfFlat(c, 3180, -406, 220, 96, '#d3d4ce', 14);
+  kfFlat(c, 3200, -300, 30, 16, '#e1ddd2', 15, 3); modelRect(c, 3236, -298, 40, 4, '#7a3d8a');
+  kfParking(c, 3440, -402, 540, 116, 31, .38, 19);
+  for (let x = 3450; x < 3980; x += 26) for (const y of [-384, -346, -308]) kfTree(c, x, y, 5, 2);
+  kfFlat(c, 3990, -300, 40, 16, '#e1ddd2', 16, 3);
+  modelRect(c, 4034, -300, 22, 10, '#c45a3a');
+  kfHall(c, 4060, -414, 380, 112, '#c6c9c4', 17);
+  kfHall(c, 4480, -406, 300, 96, '#b8bcb9', 18);
+  kfStacks(c, 4820, -410, 660, 128, 41);
+  for (const [x, y, r] of [[3150, -295, 9], [2860, -295, 7], [4460, -296, 8], [4800, -300, 9], [1640, -300, 9], [2600, -296, 7]]) kfTree(c, x, y, r, 0);
+}
+function kfDealers(c) {
+  modelPoly(c, [[5520, -420], [6620, -420], [6620, -250], [5900, -250], [5830, -230], [5520, -270]], '#a7a291');
+  kfParking(c, 5560, -414, 1040, 92, 51, .82, 16);
+  kfStacks(c, 5820, -318, 380, 34, 52, '#d6d4cc');
+  kfFlat(c, 5840, -278, 110, 44, '#86abcb', 53, 5);
+  kfFlat(c, 5950, -270, 160, 40, '#5c6062', 54, 5);
+  kfFlat(c, 6130, -282, 52, 120, '#55595b', 55, 6);
+  modelRect(c, 6200, -250, 320, 150, '#b6b2a4');
+  kfContainers(c, 6210, -244, 180, 120, 56);
+  kfFlat(c, 6400, -244, 100, 50, '#a9adae', 57, 4);
+  kfFlat(c, 6300, -120, 80, 38, '#b4b7b4', 58, 4);
+  for (const [x, w] of [[6000, 40], [6050, 30], [6090, 60], [6160, 36]]) kfGable(c, x, -118, w, 26, ['#a85a44', '#8f8a82', '#b8653f'][x % 3], true);
+  kfGable(c, 6076, -60, 56, 28, '#b04c36', true, '#d8cfbd');
+  kfGable(c, 6150, -56, 34, 24, '#8e9294', true, '#d0d0c8');
+}
+function kfNorthEast(c) {
+  modelRect(c, 6700, -414, 320, 96, '#5f6466');
+  for (let x = 6706; x < 7014; x += 38) { modelRect(c, x, -410, 32, 88, '#7f8587'); modelRect(c, x + 30, -410, 3, 88, '#3f4446'); }
+  for (const [x, y, w, h] of [[6760, -380, 40, 26], [6880, -396, 22, 40], [6950, -360, 34, 20]]) modelRect(c, x, y, w, h, '#4a4f4c');
+  kfHip(c, 6690, -230, 50, 44, '#b0704f', '#e0d6c2');
+  kfFlat(c, 7080, -400, 60, 80, '#8f9496', 61, 5);
+}
+function kfCsilla(c) {
+  modelRect(c, 20, -410, 150, 70, '#b2673e'); for (let x = 26; x < 166; x += 7) strokePoly(c, [[x, -404], [x, -346]], '#e8e2cf', .6);
+  modelRect(c, 30, -400, 60, 50, '#c45d3c'); c.strokeStyle = '#efe9d8'; c.lineWidth = .8; c.strokeRect(34, -396, 52, 42);
+  kfGable(c, 200, -400, 40, 180, '#c4734c', false, '#e2d6c0');
+  kfGable(c, 260, -330, 180, 38, '#b8653f', true, '#e2d6c0');
+  kfGable(c, 520, -400, 38, 150, '#bd7a52', false, '#e0d6c4');
+  kfFlat(c, 580, -390, 90, 60, '#8fa3b8', 71, 5);
+  for (let x = 590; x < 664; x += 8) modelRect(c, x, -380, 5, 40, '#4c5f78');
+  kfFlat(c, 690, -310, 100, 60, '#c4c8c8', 72, 5);
+  kfGable(c, 820, -320, 46, 30, '#c0573c', true, '#ddd4c2');
+  kfGable(c, 610, -250, 160, 34, '#bd7a52', true, '#e2d6c0');
+  kfGable(c, 1080, -400, 160, 36, '#b8653f', true, '#e2d6c0');
+  kfGable(c, 1080, -330, 160, 36, '#c4734c', true, '#e2d6c0');
+  kfGable(c, 1280, -400, 38, 150, '#a95a3c', false, '#e2d6c0');
+  kfFlat(c, 1340, -240, 110, 46, '#bfc2be', 73, 5);
+  kfGable(c, 900, -250, 100, 32, '#8f8a82', true);
+}
+function kfMavKert(c) {
+  modelPoly(c, [[1560, -250], [2400, -246], [2400, -120], [1560, -124]], '#9f9a80');
+  for (let i = 0; i < 9; i++) kfGreenhouse(c, 1600 + i * 34, -236, 26, 64, i < 2);
+  kfGreenhouse(c, 1920, -236, 70, 40, false); kfGreenhouse(c, 1920, -190, 70, 30, false);
+  for (let i = 0; i < 5; i++) kfGreenhouse(c, 2010 + i * 30, -232, 22, 56, i === 4);
+  for (let y = -236; y < -150; y += 18) { modelRect(c, 2170, y, 120, 12, '#7f8f5e'); for (let x = 2172; x < 2288; x += 5) modelRect(c, x, y + 2, 3, 8, '#6a7a4c'); }
+  kfFlat(c, 2310, -230, 60, 30, '#c9c8c0', 81, 4);
+  kfGable(c, 2310, -190, 40, 24, '#a2553f', true, '#d9cfbb');
+  kfGable(c, 1620, -160, 50, 26, '#8f8a82', true, '#d6d0c0');
+}
+function kfSouthStrip(c) {
+  kfGable(c, 1720, 168, 300, 40, '#9da2a4', true, '#d9c27a');
+  for (let x = 1736; x < 2012; x += 16) modelRect(c, x, 210, 6, 3, '#6d3a30');
+  modelPoly(c, [[3950, 166], [4060, 166], [4060, 236], [3950, 236]], '#b9b3a0');
+  kfGable(c, 3958, 172, 92, 36, '#c8643e', true, '#e4d9c0');
+  for (let x = 3966; x < 4044; x += 9) modelRect(c, x, 210, 3, 3, '#3d3a34');
+  kfFlat(c, 4920, 172, 120, 44, '#8e9294', 91, 5);
+  kfGable(c, 5050, 176, 90, 38, '#7e8486', true, '#c9c6bc');
+  modelRect(c, 5150, 160, 260, 60, '#9b8a70');
+  const rand = modelRandom(97);
+  for (let y = 164; y < 214; y += 10) for (let x = 5156; x < 5400; x += 26 + rand() * 10) { modelRect(c, x + 2, y + 2, 22, 7, '#2a302855'); modelRect(c, x, y, 22, 7, rand() < .5 ? '#5f4a3a' : '#6e5a48'); for (let k = 0; k < 22; k += 2.4) modelRect(c, x + k, y, .5, 7, '#3d3028'); }
+}
+const KF_BREW = [[5790, 296], [6150, 280], [6400, 300], [6530, 320], [6630, 390], [6730, 470], [6810, 560], [5490, 560], [5610, 448], [5730, 356]];
+const KF_SCRAP = [[6720, 200], [7300, 260], [7300, 560], [6900, 560], [6810, 450], [6700, 370], [6680, 290]];
+const KF_BREW_B = [
+  [5900, 298, 180, 54, 'hip', '#c4593a'], [6110, 300, 150, 66, 'flat', '#9ea3a6', 101], [5800, 380, 110, 56, 'flat', '#b7b9b4', 102],
+  [5930, 372, 76, 36, 'silo'], [6030, 386, 70, 40, 'gab', '#8f8a82'], [6110, 392, 150, 76, 'park', '', 103], [5720, 470, 130, 74, 'flat', '#8b8f92', 104],
+  [5880, 450, 160, 50, 'gab', '#b8653f'], [6270, 318, 120, 36, 'gab', '#b8653f'], [6290, 380, 100, 50, 'flat', '#c6c9c5', 106], [6060, 486, 220, 64, 'flat', '#c0c3c0', 105],
+  [6300, 450, 120, 40, 'gab', '#a95a3c'], [6450, 380, 70, 50, 'flat', '#a9adae', 107], [6440, 470, 150, 80, 'park', '', 108],
+];
+const KF_CSILLA_B = [[20, -410, 150, 70], [200, -400, 40, 180], [260, -330, 180, 38], [520, -400, 38, 150], [580, -390, 90, 60], [690, -310, 100, 60], [820, -320, 46, 30], [610, -250, 160, 34], [1080, -400, 160, 36], [1080, -330, 160, 36], [1280, -400, 38, 150], [1340, -240, 110, 46], [900, -250, 100, 32]];
+const KF_HOUSES = (() => {
+  const out = [], rand = modelRandom(42150), xs = [1490, ...KF_SOUTH_X, 5560];
+  const free = (x, y, m) => kfRoadDist(x, y) > m && !kfNearTrack(x, y, 26 + m) && y < modelBottom - 6 && !kfInPoly(x, y, KF_BREW);
+  for (let i = 1; i < xs.length; i++) {
+    const l = xs[i - 1] + 12, r = xs[i] - 10;
+    for (const [t, b] of [[258, 408], [432, 556]]) {
+      const kind = rand();
+      if (kind < .3 && r - l > 140) { out.push({ blk: true, x: l + 6, y: t + 6, w: Math.min(150, r - l - 20), h: Math.min(96, b - t - 14), seed: Math.floor(rand() * 1e5) }); }
+      else if (kind < .42) { const w = 80 + rand() * 70; out.push({ flat: true, x: l + 10 + rand() * Math.max(1, r - l - w - 20), y: t + 10, w, h: 40 + rand() * 50, col: ['#b9bcb8', '#c7c2b2', '#a9b0b4', '#8f8a82'][Math.floor(rand() * 4)], seed: Math.floor(rand() * 1e5) }); }
+      for (let gy = t + 16; gy < b - 10; gy += 40 + rand() * 8) for (let gx = l + 14 + rand() * 10; gx < r - 10; gx += 30 + rand() * 14) {
+        let w = 11 + rand() * 11, h = 14 + rand() * 10;
+        if (rand() > .7) [w, h] = [h, w];
+        const x = gx + (rand() - .5) * 8, y = gy + (rand() - .5) * 10;
+        if (!free(x, y, Math.max(w, h) / 2 + 3)) continue;
+        if (out.some(o => (o.blk || o.flat) && x > o.x - 14 && x < o.x + o.w + 14 && y > o.y - 14 && y < o.y + o.h + 14)) continue;
+        if (rand() < .1) continue;
+        out.push({ x, y, w, h, angle: (rand() - .5) * .14, roof: [0, 0, 5, 5, 7, 1, 2, 6, 3][Math.floor(rand() * 9)], lot: 1 + rand() });
+      }
+    }
   }
-  modelRect(c, 1240, -130, 110, 22, '#38413c'); modelRect(c, 1242, -128, 106, 18, '#b9b2a0');
-}
-function modelParking(c) {
-  modelPoly(c, [[4660, -398], [5940, -398], [5940, -296], [4660, -296]], '#7c807c');
-  const rand = modelRandom(551);
-  for (let y = -390; y < -300; y += 24) for (let x = 4670; x < 5930; x += 7) {
-    strokePoly(c, [[x, y], [x, y + 10]], '#e6e2cfa0', .6);
-    if (rand() < .5) modelCar(c, x + 3.5, y + 5, 0, ['#b33a2a', '#d8cfae', '#4f6f8f', '#7a8a4a', '#c9a23a', '#8a8a8a', '#e9e7df'][Math.floor(rand() * 7)], 4.2, 8.6);
+  for (let gx = 40; gx < 1440; gx += 34 + rand() * 12) for (const gy of [360, 410, 470, 520]) {
+    const x = gx + rand() * 8, y = gy + rand() * 10, w = 12 + rand() * 10, h = 14 + rand() * 9;
+    if (!free(x, y, Math.max(w, h) / 2 + 3) || rand() < .2) continue;
+    out.push({ x, y, w, h, angle: (rand() - .5) * .14, roof: [0, 5, 7, 1, 2][Math.floor(rand() * 5)], lot: 1 + rand() });
   }
-  for (let x = 4720; x < 5900; x += 120) modelRect(c, x, -300, 60, 4, '#5e7a4a');
+  return out;
+})();
+function kfBrewery(c) {
+  modelPoly(c, KF_BREW, '#aaa593');
+  for (const [x, y, w, h, kind, col, seed] of KF_BREW_B) {
+    if (kind === 'hip') kfHip(c, x, y, w, h, col, '#e6dcc8');
+    else if (kind === 'gab') kfGable(c, x, y, w, h, col, w > h, '#ddd2bc');
+    else if (kind === 'park') kfParking(c, x, y, w, h, seed, .6, 19);
+    else if (kind === 'silo') { for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) { const cx = x + 9 + i * 17, cy = y + 9 + j * 17; modelOval(c, cx + 5, cy + 6, 8, 8, '#1d282355'); modelOval(c, cx, cy, 8, 8, '#c9ccca'); modelOval(c, cx - 2, cy - 2, 4, 4, '#e6e8e6'); } }
+    else kfFlat(c, x, y, w, h, col, seed, 6);
+  }
+  modelRect(c, 6214, 350, 9, 9, '#6b3a2e'); modelOval(c, 6218.5, 354.5, 3, 3, '#2a2422');
 }
+function kfScrapYard(c) {
+  modelPoly(c, KF_SCRAP, '#a28d72');
+  const r = modelRandom(7700); for (let i = 0; i < 80; i++) { const x = 6720 + r() * 580, y = 220 + r() * 340; if (kfInPoly(x, y, KF_SCRAP)) modelOval(c, x, y, 20 + r() * 30, 10 + r() * 14, r() < .5 ? '#8d7a60' : '#b39d80', r() * 3); }
+  kfScrap(c, 6720, 210, 7300, 560, (x, y) => kfInPoly(x, y, KF_SCRAP) && !kfNearTrack(x, y, 16) && kfRoadDist(x, y) > 12);
+  strokePoly(c, [[6830, 330], [7000, 420]], '#3c3a34', 3.2); strokePoly(c, [[6830, 330], [7000, 420]], '#c48a2a', 1.6);
+  for (const [x, y] of [[6830, 330], [7000, 420]]) modelRect(c, x - 4, y - 4, 8, 8, '#5a4a38');
+  kfGable(c, 6730, 196, 60, 34, '#8e9496', true, '#d6d4cc');
+  kfFlat(c, 6800, 214, 54, 40, '#a7acae', 111, 5);
+  kfFlat(c, 7110, 330, 190, 90, '#b2b5b3', 112, 6);
+  kfFlat(c, 7080, 440, 220, 110, '#9ba0a3', 113, 6);
+  for (let x = 7090; x < 7290; x += 14) modelRect(c, x, 450, 10, 40, '#3b4f6a');
+  kfGable(c, 7140, 268, 70, 40, '#7a8a6a', true);
+}
+function kfEastForest(c) {
+  const P = [[6670, -420], [7300, -420], [7300, -14], [6900, -20], [6670, -40]];
+  modelPoly(c, P, '#5f7550');
+  const rand = modelRandom(6601);
+  for (let i = 0; i < 1500; i++) {
+    const x = 6670 + rand() * 630, y = -420 + rand() * 410, r = 5 + rand() * 8;
+    if (!kfInPoly(x, y, P) || kfNearTrack(x, y, 24) || kfRoadDist(x, y) < r) continue;
+    if ((x > 6690 && x < 7030 && y < -310) || (x > 6680 && x < 6750 && y > -240 && y < -180) || (x > 7070 && x < 7150 && y < -310)) continue;
+    kfTree(c, x, y, r, [0, 2, 4, 4][Math.floor(rand() * 4)]);
+  }
+}
+const KF_TREES = (() => {
+  const t = [], rand = modelRandom(51515);
+  const add = (l, tt, r, b, n, rmin, rmax, kinds, test) => {
+    for (let i = 0; i < n; i++) {
+      const x = l + rand() * (r - l), y = tt + rand() * (b - tt), rr = rmin + rand() * (rmax - rmin);
+      if (kfNearTrack(x, y, 22 + rr) || kfRoadDist(x, y) < rr + 2) continue;
+      if (test && !test(x, y)) continue;
+      t.push({ x, y, r: rr, k: kinds[Math.floor(rand() * kinds.length)] });
+    }
+  };
+  const dense = (x, y) => kfNoise(x, y, 120) > .3;
+  add(1560, -240, 5500, -112, 2600, 4, 9, [0, 2, 4, 1], (x, y) => dense(x, y) && !(x > 1560 && x < 2400 && y < -116) && !(x > 2990 && x < 3090 && y > -170) && !(x > 2810 && x < 2860) && !(x > 3920 && x < 4580) && !(x > 4750 && x < 4800 && y > -175));
+  add(2400, -246, 5500, -230, 160, 5, 9, [0, 2], (x, y) => x < 3920 || x > 4580);
+  add(0, -150, 1480, -110, 380, 4, 9, [0, 2, 4]);
+  add(0, -415, 1480, -178, 1100, 4, 9, [0, 1, 2, 4], (x, y) => !KF_CSILLA_B.some(([bx, by, bw, bh]) => x > bx - 8 && x < bx + bw + 6 && y > by - 12 && y < by + bh + 6));
+  add(2030, 150, 5900, 232, 2400, 4, 9, [0, 2, 4, 4], (x, y) => !(x > 3930 && x < 4070) && !(x > 4120 && x < 4910) && !(x > 4900 && x < 5420 && y < 226) && dense(x + 300, y));
+  add(4120, 182, 4910, 232, 180, 4, 8, [0, 2, 4]);
+  add(1520, 160, 1720, 232, 120, 4, 9, [0, 2]);
+  add(0, -84, 1980, 44, 1500, 4, 9, [0, 2, 4, 1], (x, y) => x < 1450 || x > 1556);
+  add(5480, 270, 6800, 560, 500, 4, 9, [0, 2, 4], (x, y) => kfInPoly(x, y, KF_BREW) && !KF_BREW_B.some(([bx, by, bw, bh]) => x > bx - 8 && x < bx + bw + 6 && y > by - 10 && y < by + bh + 6));
+  add(0, 170, 1480, 280, 600, 4, 9, [0, 2, 4], (x, y) => !(x > 60 && x < 640 && y > 190 && y < 262) && !(x > 1080 && x < 1320 && y > 180));
+  add(5900, 150, 6600, 270, 700, 4, 9, [0, 2, 4]);
+  add(5500, -60, 5990, 0, 160, 4, 8, [0, 2]);
+  add(6200, -60, 6600, 0, 140, 4, 8, [0, 2]);
+  add(5400, -240, 5520, -150, 60, 5, 9, [0, 2]);
+  add(6640, 120, 7300, 220, 300, 4, 9, [0, 2, 4], (x, y) => !kfInPoly(x, y, KF_SCRAP));
+  for (let x = 1600; x < 5500; x += 24) { if (x > 3900 && x < 4500) continue; if (rand() < .55) t.push({ x: x + rand() * 8, y: -276 + rand() * 4, r: 5 + rand() * 3, k: 2 }); }
+  for (let x = 1520; x < 5800; x += 28) if (rand() < .4) { const y = 232 + rand() * 4; if (kfRoadDist(x, y) > 3) t.push({ x, y, r: 4 + rand() * 3, k: 0 }); }
+  return t.sort((a, b) => a.y - b.y);
+})();
+const KF_LAMPS = (() => {
+  const out = [];
+  for (const rd of modelRoads) {
+    if (rd.kind === 'sv' || rd.kind === 'st') continue;
+    const off = KR[rd.kind] / 2 + 3;
+    for (const s of [-1, 1]) {
+      const p = kfSide(rd.pts, s * off);
+      for (let i = 1; i < p.length; i++) {
+        const [ax, ay] = p[i - 1], [bx, by] = p[i], len = Math.hypot(bx - ax, by - ay);
+        for (let d = (s > 0 ? 20 : 50); d < len; d += 64) { const x = ax + (bx - ax) * d / len, y = ay + (by - ay) * d / len; if (!kfNearTrack(x, y, 20) && y > modelTop + 6 && y < modelBottom - 6) out.push([x, y]); }
+      }
+    }
+  }
+  return out;
+})();
+const KF_PDECK = [[-114, -90], [44, 169]];
+function kfPongraczDeck(c) {
+  const x0 = 1474, x1 = 1532;
+  for (const [ya, yb] of KF_PDECK) {
+    modelRect(c, x0 + 2, ya - 8, x1 - x0 - 4, 8, '#2c353088'); modelRect(c, x0 + 2, yb, x1 - x0 - 4, 10, '#2c3530aa');
+    modelRect(c, x0, ya, x1 - x0, yb - ya, '#8a826e');
+    for (const y of [ya, yb]) { modelRect(c, x0 - 6, y - 2.5, x1 - x0 + 12, 5, '#5d625e'); modelRect(c, x0 - 6, y - 1.8, x1 - x0 + 12, 3.6, '#bdbcb2'); for (let x = x0 - 4; x < x1 + 6; x += 3) modelRect(c, x, y - .4, .5, .8, '#4c504c'); }
+    for (const [x, s] of [[x0 - 6, -1], [x1 + 6, 1]]) for (const [y, d] of [[ya, -1], [yb, 1]]) modelPoly(c, [[x, y - 2.5 * d], [x + s * 4, y - 2.5 * d], [x + s * 18, y + d * 20], [x + s * 12, y + d * 20]], '#a3a196');
+  }
+}
+function kfCrossingZebra(c) {
+  kfZebra(c, 3958, -262, 14, 26, false); kfZebra(c, 4470, -262, 14, 26, false); kfZebra(c, 3195, -262, 12, 26, false);
+  kfZebra(c, 1488, -175, 30, 10, true); kfZebra(c, 1478, 250, 26, 10, true);
+  for (const x of KF_SOUTH_X) kfZebra(c, x - 5, 234, 16, 14, false);
+  kfZebra(c, 5880, 268, 16, 26, false);
+  modelRect(c, 3998, -112, 8, 18, '#c9c3b0'); modelRect(c, 3998, 130, 8, 40, '#c9c3b0');
+}
+const KF_SCENE = [
+  [[1550, -420, 5510, -270], kfHungexpo],
+  [[5510, -420, 6630, -40], kfDealers],
+  [[6660, -420, 7300, -10], kfEastForest],
+  [[6660, -420, 7300, -180], kfNorthEast],
+  [[0, -420, 1480, -180], kfCsilla],
+  [[1550, -260, 2400, -110], kfMavKert],
+  [[2800, -240, 4580, -100], kfStation],
+  [[1700, 150, 5420, 240], kfSouthStrip],
+  [[5480, 270, 6820, 560], kfBrewery],
+  [[6660, 180, 7300, 560], kfScrapYard],
+];
 function paintModelTile(c, start, end, y0, y1) {
   const light = c.createLinearGradient(0, modelTop, 0, modelBottom);
-  light.addColorStop(0, '#8a957a'); light.addColorStop(.4, '#899870'); light.addColorStop(1, '#7c9068');
-  modelRect(c, start, modelTop, end - start, modelBottom - modelTop, light);
-  for (let x = Math.floor((start - 100) / 84) * 84; x < end + 100; x += 84) for (let y = modelTop; y < modelBottom; y += 67) {
+  light.addColorStop(0, '#a3a184'); light.addColorStop(.45, '#a29e7e'); light.addColorStop(1, '#9a9a7c');
+  modelRect(c, start, y0, end - start, y1 - y0, light);
+  for (let x = Math.floor((start - 100) / 84) * 84; x < end + 100; x += 84) for (let y = Math.floor((y0 - modelTop - 95) / 67) * 67 + modelTop; y < y1 + 95; y += 67) {
     const noise = modelRandom(335 + Math.imul(x, 8917) + Math.imul(y, 3797));
-    const px = x + noise() * 33, py = y + noise() * 35, r = 15 + noise() * 30;
+    const px = x + noise() * 33, py = y + noise() * 35, r = 16 + noise() * 32;
     const cloud = c.createRadialGradient(px, py, 2, px, py, r);
-    cloud.addColorStop(0, noise() < .56 ? '#334d3c37' : '#d9d19545');
-    cloud.addColorStop(1, '#80956c00');
+    cloud.addColorStop(0, noise() < .55 ? '#5f6d4630' : '#d9c99a38');
+    cloud.addColorStop(1, '#a09d8b00');
     modelRect(c, px - r, py - r, r * 2, r * 2, cloud);
   }
-  for (const [color, pts] of LANDUSE) {
-    const l = Math.min(...pts.map(p => p[0])), r = Math.max(...pts.map(p => p[0]));
-    if (r < start - 20 || l > end + 20) continue;
-    modelPoly(c, pts, color);
-    modelPath(c, pts); c.strokeStyle = '#6a6f5f80'; c.lineWidth = 1.2; c.stroke();
-  }
-  for (let j = Math.floor(start / 768); j * 768 < end; j++) {
-    const rand = modelRandom(103309 + j * 12301), sw = Math.min(768, MAPW - j * 768), sh = modelBottom - modelTop;
-    for (let n = 0; n < 3600; n++) {
-      const x = j * 768 + rand() * sw, y = modelTop + rand() * sh, d = .4 + rand() * 2.4;
-      if (x < start - 4 || x > end + 4 || y < y0 - 4 || y > y1 + 4) continue;
-      modelRect(c, x, y, d, d * .53, n % 3 ? '#334c3430' : '#e9e2ad3d');
+  const vis = ([l, t, r, b]) => r > start - 20 && l < end + 20 && b > y0 - 20 && t < y1 + 20;
+  for (const e of EDGES) { if (Math.max(e.pts[0][0], e.pts.at(-1)[0]) < start - 40 || Math.min(e.pts[0][0], e.pts.at(-1)[0]) > end + 40) continue; strokePoly(c, e.pts, '#9a8f78', 46, null, 'round'); }
+  for (let j = Math.floor(start / 512); j * 512 < end; j++) {
+    const rand = modelRandom(77011 + j * 131);
+    for (let n = 0; n < 900; n++) {
+      const x = j * 512 + rand() * 512, y = -130 + rand() * 300, d = 2 + rand() * 6;
+      if (!kfNearTrack(x, y, 22)) continue;
+      if (x < start - 8 || x > end + 8 || y < y0 - 8 || y > y1 + 8) continue;
+      modelOval(c, x, y, d, d * .5, rand() < .6 ? '#7d8a5a40' : '#6b5c4a30', rand() * 3);
     }
   }
   for (const e of EDGES) {
     if (e.pts[e.pts.length - 1][0] < start - 40 && e.pts[0][0] < start - 40) continue;
     if (e.pts[0][0] > end + 40 && e.pts[e.pts.length - 1][0] > end + 40) continue;
-    strokePoly(c, e.pts, '#5d6650a8', 34, null, 'round');
+    strokePoly(c, e.pts, '#8a826e', 22, null, 'round');
   }
-  for (const e of EDGES) strokePoly(c, e.pts, '#8a826e', 24, null, 'round');
-  for (const p of DECOR_RAILS) strokePoly(c, p, '#8a826e', 20, null, 'round');
-  for (const p of DECOR_RAILS) modelDecorRails(c, p);
-  {
-    const rs = modelRoads.filter(r => r.right >= start - 30 && r.left <= end + 30).sort((a, b) => a.type - b.type);
-    for (const r of rs) strokePoly(c, r.pts, '#354336', ROAD_W[r.type] + 5, null, 'round');
-    for (const r of rs) strokePoly(c, r.pts, '#b9b7a1', ROAD_W[r.type] + 2, null, 'round');
-    for (const r of rs) strokePoly(c, r.pts, ['#b6aa8b', '#838b84', '#687573'][r.type], ROAD_W[r.type], null, 'round');
-    for (const r of rs) if (r.type === 2) { strokePoly(c, r.pts, '#eee1b29e', .8, [8, 7]); }
+  for (const p of KF_SIDINGS) strokePoly(c, p, '#8a826e', 18, null, 'round');
+  const rs = modelRoads.filter(rd => rd.r >= start && rd.l <= end && rd.b >= y0 && rd.t <= y1);
+  const order = { sv: 0, st: 1, st2: 2, blv: 3, tram: 4 };
+  for (const rd of rs.sort((a, b) => order[a.kind] - order[b.kind])) kfPaintRoad(c, rd);
+  kfCrossingZebra(c);
+  for (const p of KF_SIDINGS) kfDecorRails(c, p);
+  if (end > 4100 && start < 4950) kfWagons(c, KF_SIDINGS[0], 30, 740, 4141);
+  if (end > 1400 && start < 1600) kfPongraczDeck(c);
+  for (const [b, f] of KF_SCENE) if (vis(b)) f(c, start, end, y0, y1);
+  if (end > 3500 && start < 4800) {
+    kfPlatform(c, ...PLATFORMS[0], [[4300, 4340], [4352, 4392], [4440, 4476], [4560, 4600]]);
+    kfPlatform(c, ...PLATFORMS[1], [[3700, 3736], [3760, 3790]]);
+    kfPlatform(c, ...PLATFORMS[2], [[3820, 3850]]);
   }
-  for (const [x, y, w, h, roof] of HALLS) if (x + w > start - 20 && x < end + 20) modelHall(c, x, y, w, h, roof);
-  if (end > 3400 && start < 4800) { for (const [l, r, y, w] of PLATFORMS) modelPlatform(c, l, r, y, w); modelStation(c); }
-  if (end > 560 && start < 1420) modelGreenhouses(c);
-  if (end > 4600 && start < 6000) modelParking(c);
-  const near = p => p.x >= start - 75 && p.x <= end + 75;
-  for (const p of modelProps.houses) if (near(p)) modelLot(c, p);
-  for (const l of modelProps.lamps) if (l[0] >= start - 20 && l[0] <= end + 20) modelLamp(c, l);
-  const things = modelProps.houses.filter(near).map(p => [p.y, 0, p])
-    .concat(modelProps.trees.filter(t => t.x >= start - 34 && t.x <= end + 34).map(t => [t.y, 1, t]))
-    .sort((a, b) => a[0] - b[0]);
-  for (const [, kind, o] of things) {
-    if (!kind) { modelHouse(c, o); continue; }
-    const { x, y, r } = o, d = 2.6 * r;
-    modelOval(c, x + d * .2, y + d * .08, d * .34, d * .17, '#1d281f55', -.35);
-    c.drawImage(modelTreeSprites[o.kind], x - d * .43, y - d * .39 - d * .16, d, d);
+  const near = (x, y, m) => x > start - m && x < end + m && y > y0 - m && y < y1 + m;
+  const things = [];
+  for (const h of KF_HOUSES) if (near(h.x + (h.w || 0) / 2, h.y, 260)) things.push([h.y, 0, h]);
+  for (const t of KF_TREES) if (near(t.x, t.y, 30)) things.push([t.y, 1, t]);
+  things.sort((a, b) => a[0] - b[0]);
+  for (const [, k, o] of things) {
+    if (k) { kfTree(c, o.x, o.y, o.r, o.k); continue; }
+    if (o.blk) kfBlock(c, o.x, o.y, o.w, o.h, o.seed);
+    else if (o.flat) kfFlat(c, o.x, o.y, o.w, o.h, o.col, o.seed);
+    else { modelLot(c, o); modelHouse(c, o); }
   }
+  for (const l of KF_LAMPS) if (near(l[0], l[1], 12)) modelLamp(c, l);
 }
 function drawModelTerrain(c, cm) {
   const bg = c.createLinearGradient(0, 0, cm.w, cm.h);
@@ -3533,28 +3861,50 @@ function drawModelTerrain(c, cm) {
   drawTiles(c, cm, modelTileCache, 'm', paintModelTile);
 }
 function drawModelCars() { return []; }
+function kfViewBox(cm, m = 60) { const [l, t] = S2W(cm, -m, -m), [r, b] = S2W(cm, cm.w + m, cm.h + m); return [l, t, r, b]; }
+function kfFeherDeck(c) {
+  const deck = kfSliceY(KF_FEHERUT, KF_FBR.y0, KF_FBR.y1);
+  strokePoly(c, deck.map(([x, y]) => [x + 9, y + 11]), '#1d282377', 36);
+  for (const y of [KF_FBR.y0 + 6, KF_FBR.y1 - 6]) { const x = kfAtY(KF_FEHERUT, y); modelRect(c, x - 21, y - 6, 42, 12, '#7c7a6e'); modelRect(c, x - 19, y - 5, 38, 10, '#aaa596'); }
+  strokePoly(c, deck, '#4a4038', 36);
+  strokePoly(c, deck, '#8a5a44', 34);
+  for (const s of [-1, 1]) strokePoly(c, kfSide(deck, s * 15.2), '#6b4434', 1.2);
+  strokePoly(c, deck, '#9f9d94', 30);
+  strokePoly(c, deck, '#5f6766', 26);
+  strokePoly(c, deck, '#e9e5d0', .7);
+  for (const s of [-1, 1]) {
+    strokePoly(c, kfSide(deck, s * 6.8), '#e9e5d0aa', .5, [6, 7]);
+    strokePoly(c, kfSide(deck, s * 12), '#e9e5d0', .55);
+    strokePoly(c, kfSide(deck, s * 16.6), '#3c3630', 1.4);
+    strokePoly(c, kfSide(deck, s * 16.6), '#c9c4b6', .6, [1, 2.2]);
+  }
+  return deck;
+}
 function drawModelBridge(c, cm, overpass) {
-  const z = cm.z, [ox, oy] = W2S(cm, 0, 0);
-  const [l] = S2W(cm, -200, 0), [r] = S2W(cm, cm.w + 200, 0);
+  const z = cm.z, [ox, oy] = W2S(cm, 0, 0), [l, t, r, b] = kfViewBox(cm);
   c.save(); c.translate(ox, oy); c.scale(z, z);
-  if (!overpass) { drawM0Traffic(c); c.restore(); return; }
-  const dark = [];
-  if (l < 1700 && r > 1300) {
-    const span = [[1508, -150], [1500, 0], [1492, 196]];
-    dark.push([span, 24]);
-    strokePoly(c, span.map(([x, y]) => [x + 6, y + 6]), '#22302aa0', 26);
-    strokePoly(c, span, '#5a605a', 24);
-    strokePoly(c, span, '#9da19a', 21);
-    strokePoly(c, span, '#727a77', 17);
-    strokePoly(c, span, '#eee1b29e', .8, [8, 7]);
-    for (const side of [-1, 1]) strokePoly(c, span.map(([x, y]) => [x + side * 10.2, y]), '#d9d6c5', 1.2);
+  if (!overpass) {
+    if (z >= .2) for (const T of KF_TRAFFIC) kfDrawTraffic(c, T, l, t, r, b, false);
+    c.restore(); return;
   }
-  if (document.documentElement.dataset.theme === 'dark') {
-    c.globalCompositeOperation = 'multiply';
-    for (const [p, w] of dark) strokePoly(c, p, '#8f9bcc', w);
-    c.globalCompositeOperation = 'source-over';
-    for (const [p, w] of dark) strokePoly(c, p, 'rgba(16,26,66,.16)', w);
+  if (l < 6700 && r > 6540 && t < KF_FBR.y1 + 20 && b > KF_FBR.y0 - 20) {
+    const deck = kfFeherDeck(c);
+    if (z >= .2) kfDrawTraffic(c, KF_FEHER_TRAFFIC, l, t, r, b, true);
+    if (document.documentElement.dataset.theme === 'dark') {
+      c.globalCompositeOperation = 'multiply'; strokePoly(c, deck, '#8f9bcc', 36);
+      c.globalCompositeOperation = 'source-over'; strokePoly(c, deck, 'rgba(16,26,66,.16)', 36);
+    }
   }
+  c.restore();
+}
+function drawModelCrossings(c, cm) {
+  const [l, , r] = kfViewBox(cm);
+  if (l > 4060 || r < 3940) return;
+  const [ox, oy] = W2S(cm, 0, 0);
+  c.save(); c.translate(ox, oy); c.scale(cm.z, cm.z);
+  modelRect(c, 3997, -96, 10, 232, '#8b8676');
+  for (let y = -94; y < 134; y += 2.2) modelRect(c, 3998, y, 8, 1.5, '#b9b3a0');
+  strokePoly(c, [[3997, -96], [3997, 136]], '#5d5a50', .5); strokePoly(c, [[4007, -96], [4007, 136]], '#5d5a50', .5);
   c.restore();
 }
 function drawModelRailBed(c,polys,k,z) {
@@ -3584,6 +3934,7 @@ function drawScene(c, cm) {
     .map(e => ({ e, p: e.pts.map(q => W2S(cm, ...q)) }));
   drawModelBridge(c, cm, false);
   drawModelRailBed(c, polys, k, z);
+  drawModelCrossings(c, cm);
   const dests = destTargets();
   if (dests.size) for (const { e, p } of polys) if (dests.has(e.sec)) strokePoly(c, p, '#ffd98a53', 16 * k);
   if (guideHL.sec.size) for (const { e, p } of polys) if (guideHL.sec.has(e.sec)) strokePoly(c, p, `rgba(255,215,94,${0.28 + 0.2 * Math.sin(blink * 6)})`, 18 * k);
@@ -3616,7 +3967,7 @@ function drawScene(c, cm) {
     c.fillStyle = '#16130e'; c.fillText('KŐBÁNYA FELSŐ', tx, ty + 1);
     hits.push({ type: 'station', x: tx, y: ty, rx: tw / 2, ry: fs });
     const lab = (txt, x, y) => { const [a, b] = W2S(cm, x, y); const f2 = Math.round(clamp(11 * k, 9, 13)); c.font = `700 ${f2}px "Courier New", monospace`; const w2 = c.measureText(txt).width; c.fillStyle = '#16130eb0'; c.fillRect(a - w2 / 2 - 3, b - f2 * 0.7, w2 + 6, f2 * 1.4); c.fillStyle = '#f1e6c4'; c.fillText(txt, a, b + 0.5); };
-    lab('Albertirsai út', 3000, -250); lab('Kolozsvári utca', 3300, 248); lab('Pongrácz út', 1500, -330); lab('Dreher Antal út', 6150, 270); lab('Hungexpo', 2500, -350); lab('Kőrösi Csoma Sándor út', 6680, 470); lab('Fehér köz', 6520, -330); lab('MÁV Kert', 990, -110);
+    lab('Albertirsai út', 2700, -262); lab('Albertirsai út', 5000, -262); lab('Kolozsvári utca', 3000, 244); lab('Pongrácz út', 1520, -330); lab('Dreher Antal út', 6250, 290); lab('Kőrösi Csoma Sándor út', 5560, 470); lab('Fehér köz', 6300, -82); lab('Fehér út', 6655, -300); lab('MÁV Kert', 1960, -150); lab('Hungexpo', 2300, -350); lab('Hungexpo Kongresszusi Központ', 3020, -356); lab('6-os kapu', 3990, -312); lab('Csilla utca', 760, -184); lab('Horog utca', 600, 316); lab('Halom utca', 3530, 470); lab('Dreher Sörgyár', 5990, 330); lab('Élessarok', 5880, 290); lab('MÁV SZK labor', 4980, 196); lab('vasúti átjáró', 4002, 150); lab('Óhegy park', 7000, -160);
 
   }
   for (const L of Object.values(LINES)) {
